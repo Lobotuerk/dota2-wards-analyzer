@@ -254,8 +254,8 @@ def main():
     parser.add_argument("--output-dir", type=str, default="results",
                         help="Base directory for analysis results (default: results)")
     parser.add_argument("--map", type=str, default="map.png", help="Path to map image file")
-    parser.add_argument("--bounds", type=str, default="legacy", choices=["legacy", "expanded"],
-                        help="Map bounds mode: legacy (64-192) or expanded (38-218 for 7.33+)")
+    parser.add_argument("--bounds", type=str, default="expanded", choices=["expanded", "legacy"],
+                        help="Map bounds mode: expanded (54-202 for 7.33+/7.42) or legacy (64-192 for pre-7.33)")
 
     args = parser.parse_args()
 

@@ -106,17 +106,18 @@ print(f"Identified {len(clusters)} distinct strategic spots for this player.")
 ## Coordinate System
 
 OpenDota's replay parser exports Source 2 floating-point **cell coordinates**:
-$$\text{coordinate} = \text{cell} + \frac{\text{vec}}{128.0}$$
+$$\text{coordinate} = \text{cell} + \frac{\text{vec}}{128.0} = 128.0 + \frac{\text{world\_units}}{128.0}$$
 
-- **Playable Map Range**: `[64.0, 192.0]` on both X and Y axes (span: 128 cells).
-- **Map Center (River)**: `(128.0, 128.0)`.
-- **Bottom-Left (Radiant fountain)**: `(~64.0, ~64.0)`.
-- **Top-Right (Dire fountain)**: `(~192.0, ~192.0)`.
+- **Patch 7.33+ / 7.42 Map Range (Current Default, `--bounds expanded`)**:
+  - Valve `dota_minimap_boundary`: `[-9472, +9472]` Hammer world units (span: 18,944 units).
+  - Cell coordinates: `[54.0, 202.0]` on both X and Y axes (span: 148 cells).
+  - Center (Mid lane / River): `(128.0, 128.0)`.
+  $$\text{norm}_x = \frac{x - 54.0}{148.0}, \quad \text{norm}_y = \frac{y - 54.0}{148.0}$$
 
-Minimap projection formula:
-$$\text{norm}_x = \frac{x - 64.0}{128.0}, \quad \text{norm}_y = \frac{y - 64.0}{128.0}$$
-
-*(For expanded Patch 7.33+ "New Frontiers" maps, pass `--bounds expanded` for `[38.0, 218.0]` range).*
+- **Legacy Pre-7.33 Map Range (`--bounds legacy`)**:
+  - Valve `dota_minimap_boundary`: `[-8192, +8192]` Hammer world units (span: 16,384 units).
+  - Cell coordinates: `[64.0, 192.0]` on both X and Y axes (span: 128 cells).
+  $$\text{norm}_x = \frac{x - 64.0}{128.0}, \quad \text{norm}_y = \frac{y - 64.0}{128.0}$$
 
 ---
 

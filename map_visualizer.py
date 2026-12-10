@@ -19,11 +19,12 @@ class DotaMapVisualizer:
     Correctly translates OpenDota Source 2 cell coordinates to minimap image space.
     """
 
-    # OpenDota coordinates are Source 2 cell coordinates: cell + (vec / 128.0)
-    # Legacy standard map: 64 to 192 (span: 128)
+    # Valve Source 2 dota_minimap_boundary:
+    # Patch 7.33+ / 7.42 expanded map: [-9472, +9472] world units (span: 18944)
+    # In OpenDota cell coordinates: cell = 128.0 + (world / 128.0) -> [54.0, 202.0] (span: 148.0)
+    EXPANDED_BOUNDS = (54.0, 202.0, 54.0, 202.0)
+    # Legacy pre-7.33 standard map: [-8192, +8192] -> [64.0, 192.0] (span: 128.0)
     LEGACY_BOUNDS = (64.0, 192.0, 64.0, 192.0)
-    # Patch 7.33+ "New Frontiers" expanded map: roughly 38 to 218 (span: 180)
-    EXPANDED_BOUNDS = (38.0, 218.0, 38.0, 218.0)
 
     COLORS = {
         'observer': {
@@ -37,14 +38,14 @@ class DotaMapVisualizer:
     }
 
     def __init__(self, map_image_path: Optional[str] = "map.png",
-                 bound_mode: str = "legacy",
+                 bound_mode: str = "expanded",
                  custom_bounds: Optional[Tuple[float, float, float, float]] = None):
         """
         Initialize the DotaMapVisualizer.
 
         Args:
             map_image_path: Path to the Dota 2 map image file.
-            bound_mode: 'legacy' (64..192) or 'expanded' (38..218).
+            bound_mode: 'expanded' (54..202 for 7.33+/7.42) or 'legacy' (64..192).
             custom_bounds: Optional tuple (min_x, max_x, min_y, max_y).
         """
         self.map_image_path = map_image_path
@@ -52,10 +53,10 @@ class DotaMapVisualizer:
 
         if custom_bounds:
             self.min_x, self.max_x, self.min_y, self.max_y = custom_bounds
-        elif bound_mode == "expanded":
-            self.min_x, self.max_x, self.min_y, self.max_y = self.EXPANDED_BOUNDS
-        else:
+        elif bound_mode == "legacy":
             self.min_x, self.max_x, self.min_y, self.max_y = self.LEGACY_BOUNDS
+        else:
+            self.min_x, self.max_x, self.min_y, self.max_y = self.EXPANDED_BOUNDS
 
         if map_image_path and os.path.isfile(map_image_path):
             self.load_map_image(map_image_path)

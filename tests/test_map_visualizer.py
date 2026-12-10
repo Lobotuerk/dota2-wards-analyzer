@@ -26,6 +26,32 @@ def test_normalize_coordinates_legacy():
     assert pytest.approx(ny, 0.001) == 1.0
 
 
+def test_normalize_coordinates_expanded():
+    visualizer = DotaMapVisualizer(map_image_path=None, bound_mode="expanded")
+
+    # Bounds for Patch 7.33+ / 7.42: cell [54.0, 202.0]
+    nx, ny = visualizer.normalize_coordinates(54.0, 54.0)
+    assert pytest.approx(nx, 0.001) == 0.0
+    assert pytest.approx(ny, 0.001) == 0.0
+
+    nx, ny = visualizer.normalize_coordinates(128.0, 128.0)
+    assert pytest.approx(nx, 0.001) == 0.5
+    assert pytest.approx(ny, 0.001) == 0.5
+
+    nx, ny = visualizer.normalize_coordinates(202.0, 202.0)
+    assert pytest.approx(nx, 0.001) == 1.0
+    assert pytest.approx(ny, 0.001) == 1.0
+
+    # World units [-9472, +9472]
+    nx, ny = visualizer.normalize_coordinates(-9472.0, -9472.0)
+    assert pytest.approx(nx, 0.001) == 0.0
+    assert pytest.approx(ny, 0.001) == 0.0
+
+    nx, ny = visualizer.normalize_coordinates(0.0, 0.0, coord_system="world")
+    assert pytest.approx(nx, 0.001) == 0.5
+    assert pytest.approx(ny, 0.001) == 0.5
+
+
 def test_normalize_hammer_units_conversion():
     visualizer = DotaMapVisualizer(map_image_path=None, bound_mode="legacy")
 
