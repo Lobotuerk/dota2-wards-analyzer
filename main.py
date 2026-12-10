@@ -119,7 +119,15 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
             show_plot=False
         )
 
-        # 2. Density Heatmap overlaid on map
+        # 2. Starting Observer Wards (first 2 obs placed per team, typically before min 1)
+        visualizer.plot_starting_wards(
+            all_wards,
+            match_data=match_data,
+            save_path=os.path.join(match_dir, "wards_starting.png"),
+            max_per_team=2
+        )
+
+        # 3. Density Heatmap overlaid on map
         visualizer.create_heatmap(
             all_wards,
             title=f"Ward Density Heatmap - Match {match_id}",
@@ -127,14 +135,14 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
             show_map=True
         )
 
-        # 3. Game Stage Breakdowns: Laning (0-10m), Mid Game (10-25m), Late Game (25m+)
+        # 4. Game Stage Breakdowns: Laning (0-10m), Mid Game (10-25m), Late Game (25m+)
         visualizer.plot_wards_by_stage(
             all_wards,
             match_data=match_data,
             save_prefix=os.path.join(match_dir, "wards")
         )
 
-        # 4. Legacy pre-6min and post-6min plots
+        # 5. Legacy pre-6min and post-6min plots
         visualizer.plot_wards_by_time(
             all_wards,
             match_data=match_data,
@@ -142,12 +150,13 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
             save_prefix=os.path.join(match_dir, "wards")
         )
 
-        # 5. Statistical Analysis Report
+        # 6. Statistical Analysis Report
         analysis = visualizer.analyze_ward_patterns(all_wards)
         save_analysis_to_file(match_id, match_data, analysis, all_wards, output_dir=match_dir, api=api)
 
         print(f"  ✓ Saved outputs to {match_dir}/:")
         print(f"    - wards.png (Full match overlay)")
+        print(f"    - wards_starting.png (First 2 starting observer wards per team)")
         print(f"    - heatmap.png (Density heatmap)")
         print(f"    - wards_laning.png, wards_mid_game.png, wards_late_game.png (Phase breakdowns)")
         print(f"    - analysis.txt (Detailed report)")

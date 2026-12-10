@@ -461,12 +461,26 @@ def main():
                             save_path=os.path.join(player_dir, "top_spots.png"))
     profiler.plot_situational_comparison(wards,
                                          save_path=os.path.join(player_dir, "situations.png"))
+
+    # Opening observer wards (placed before 90s, opening game)
+    opening_obs = [w for w in wards if w.get('type') == 'observer' and w.get('time', 999) <= 90]
+    if opening_obs:
+        profiler.visualizer.plot_wards(
+            opening_obs,
+            title=f"Player {args.player} - Opening Observer Wards (Pre-Min 1)",
+            save_path=os.path.join(player_dir, "starting_wards.png"),
+            show_dewards=True,
+            show_plot=False
+        )
+
     profiler.save_player_dossier(args.player, wards, clusters,
                                  os.path.join(player_dir, "dossier.txt"))
 
     print(f"\n✓ Player profiling completed! Outputs saved to {player_dir}/:")
     print(f"  - top_spots.png (Recurring spot map)")
     print(f"  - situations.png (Ahead vs Behind comparison)")
+    if opening_obs:
+        print(f"  - starting_wards.png (Opening observer wards before min 1)")
     print(f"  - dossier.txt (Scouting report)")
 
 

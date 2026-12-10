@@ -282,6 +282,96 @@ class DotaMapVisualizer:
 
         return fig
 
+    def plot_starting_wards(self, ward_events: List[Dict],
+                            match_data: Optional[Dict] = None,
+                            save_path: Optional[str] = None,
+                            max_per_team: int = 2) -> plt.Figure:
+        """
+        Plot the starting observer wards (the first 2 observers placed by each team).
+        These opening wards are typically placed before minute 1 during the opening strategy phase.
+
+        Args:
+            ward_events: List of ward event dictionaries.
+            match_data: Optional match data containing team tags/names.
+            save_path: Optional file path to save plot image.
+            max_per_team: Maximum starting observer wards to include per team (default: 2).
+
+        Returns:
+            Matplotlib Figure object.
+        """
+        obs = [w for w in ward_events if w.get('type') == 'observer' and w.get('x') is not None and w.get('y') is not None]
+        obs.sort(key=lambda w: w.get('time', 0))
+
+        rad_obs = [w for w in obs if w.get('team') == 'radiant'][:max_per_team]
+        dire_obs = [w for w in obs if w.get('team') == 'dire'][:max_per_team]
+        starting = rad_obs + dire_obs
+
+        fig, ax = plt.subplots(1, 1, figsize=(11, 11), dpi=150)
+
+        if self.map_image:
+            ax.imshow(self.map_image, extent=[0, 1, 0, 1], aspect='equal')
+        else:
+            ax.set_xlim(0, 1)
+            ax.set_ylim(0, 1)
+            ax.set_facecolor('#1e293b')
+
+        for w in starting:
+            nx, ny = self.normalize_coordinates(w['x'], w['y'])
+            team = w.get('team', 'radiant')
+            color = self.COLORS['observer'][team]
+
+            # High-visibility marker
+            ax.scatter(nx, ny, c=color, s=240, edgecolors='#ffffff', linewidth=2.5, zorder=5)
+
+            # Dewarded indicator
+            if w.get('dewarded'):
+                ax.scatter(nx, ny, marker='x', c='#000000', s=90, linewidth=2.2, zorder=6)
+
+            # Label text: Team Hero (time)
+            t = w.get('time', 0)
+            sign = '-' if t < 0 else '+'
+            m, s = divmod(abs(t), 60)
+            time_str = f"{sign}{m}:{s:02d}"
+            hero = w.get('hero_name') or f"Slot {w.get('player_slot')}"
+
+            label = f"{team.title()} {hero}\n({time_str})"
+            if w.get('dewarded'):
+                label += " [Dewarded]"
+
+            ox = -14 if nx > 0.5 else 14
+            oy = -14 if ny > 0.5 else 14
+            ha = 'right' if nx > 0.5 else 'left'
+            va = 'top' if ny > 0.5 else 'bottom'
+
+            ax.annotate(
+                label, (nx, ny),
+                xytext=(ox, oy), textcoords='offset points',
+                fontsize=9, fontweight='bold', color='#ffffff', ha=ha, va=va,
+                bbox=dict(boxstyle='round,pad=0.35', facecolor='#0f172a', edgecolor=color, alpha=0.9, lw=1.5),
+                arrowprops=dict(arrowstyle='->', color='#ffffff', lw=1.2),
+                zorder=7
+            )
+
+        title = "Opening Observer Wards (First 2 Obs per Team)"
+        if match_data:
+            r_name = match_data.get('radiant_team_name', 'Radiant')
+            d_name = match_data.get('dire_team_name', 'Dire')
+            title += f"\n{r_name} vs {d_name}"
+
+        ax.set_title(title, fontsize=15, fontweight='bold', pad=14)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+
+        plt.tight_layout()
+
+        if save_path:
+            fig.savefig(save_path, dpi=200, bbox_inches='tight')
+            print(f"Starting wards plot saved to {save_path}")
+
+        return fig
+
     def plot_wards_by_stage(self, ward_events: List[Dict],
                             match_data: Optional[Dict] = None,
                             save_prefix: str = "wards") -> Dict[str, plt.Figure]:

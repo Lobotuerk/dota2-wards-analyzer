@@ -84,3 +84,8 @@ def test_plotting_and_heatmap_generation(tmp_path):
     hm_fig = visualizer.create_heatmap(ward_events, title="Test Heatmap", save_path=str(heatmap_file))
     assert heatmap_file.exists()
     assert hm_fig is not None
+
+    starting_file = tmp_path / "test_starting_wards.png"
+    start_fig = visualizer.plot_starting_wards(ward_events, save_path=str(starting_file))
+    assert starting_file.exists()
+    assert start_fig is not None

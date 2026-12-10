@@ -48,6 +48,7 @@ python main.py --file match_ids.txt
 
 **Generated Outputs (saved in `results/match_<id>/`):**
 - `results/match_<id>/wards.png`: Full match ward overlay with observers, sentries, and deward markers.
+- `results/match_<id>/wards_starting.png`: Opening observer wards (first 2 obs placed per team, typically before min 1) with hero and timestamp callouts.
 - `results/match_<id>/heatmap.png`: Ward density heatmap overlaid directly on the minimap.
 - `results/match_<id>/wards_laning.png`: Wards placed in early game (0–10 min).
 - `results/match_<id>/wards_mid_game.png`: Wards placed in mid game (10–25 min).
@@ -66,6 +67,7 @@ python player_analyzer.py --player 100971733 --matches 15
 **Generated Player Dossier Outputs (saved in `results/player_<id>/`):**
 - `results/player_<id>/top_spots.png`: Minimap highlighting the player's top recurring ward spots (clustered by ~450 unit vision radius) with frequency badges and safety indicators.
 - `results/player_<id>/situations.png`: Side-by-side comparison of where the player wards when their team is **Ahead** (> +2.5k gold lead) vs. when **Behind** (< -2.5k gold deficit).
+- `results/player_<id>/starting_wards.png`: Opening observer wards placed by this player (pre-min 1).
 - `results/player_<id>/dossier.txt`: Scouting report ranking their favorite spots, deward vulnerabilities, and game stage habits.
 
 ---
