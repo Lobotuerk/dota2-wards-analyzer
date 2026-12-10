@@ -144,7 +144,7 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
 
         # 5. Statistical Analysis Report
         analysis = visualizer.analyze_ward_patterns(all_wards)
-        save_analysis_to_file(match_id, match_data, analysis, all_wards, output_dir=match_dir)
+        save_analysis_to_file(match_id, match_data, analysis, all_wards, output_dir=match_dir, api=api)
 
         print(f"  ✓ Saved outputs to {match_dir}/:")
         print(f"    - wards.png (Full match overlay)")
@@ -160,7 +160,8 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
 
 
 def save_analysis_to_file(match_id: int, match_data: Dict, analysis: Dict,
-                          ward_events: List[Dict], output_dir: str):
+                          ward_events: List[Dict], output_dir: str,
+                          api: Optional[OpenDotaAPI] = None):
     """
     Save detailed ward analysis and statistics to a text report in output_dir/analysis.txt.
     """
@@ -195,20 +196,21 @@ def save_analysis_to_file(match_id: int, match_data: Dict, analysis: Dict,
 
             if 'players' in match_data:
                 f.write("Player Ward Statistics:\n")
-                f.write("Slot | Team    | Hero ID | Obs Placed | Sen Placed | Obs Kills | Sen Kills\n")
-                f.write("-" * 70 + "\n")
+                f.write("Slot | Team    | Hero                 | Obs Placed | Sen Placed | Obs Kills | Sen Kills\n")
+                f.write("-" * 81 + "\n")
 
                 for p in match_data['players']:
                     slot = p.get('player_slot', 0)
                     is_rad = (slot & 128) == 0
                     team = "Radiant" if is_rad else "Dire   "
                     hero_id = p.get('hero_id', 0)
+                    hero_name = api.get_hero_name(hero_id) if api else f"Hero {hero_id}"
                     obs_p = p.get('obs_placed', 0)
                     sen_p = p.get('sen_placed', 0)
                     obs_k = p.get('observer_kills', 0)
                     sen_k = p.get('sentry_kills', 0)
 
-                    f.write(f" {slot:3d} | {team} |   {hero_id:3d}   |     {obs_p:2d}     |     {sen_p:2d}     |    {obs_k:2d}     |    {sen_k:2d}\n")
+                    f.write(f" {slot:3d} | {team} | {hero_name:20s} |     {obs_p:2d}     |     {sen_p:2d}     |    {obs_k:2d}     |    {sen_k:2d}\n")
 
     except Exception as e:
         print(f"Warning: Failed to save analysis report {filepath}: {e}")

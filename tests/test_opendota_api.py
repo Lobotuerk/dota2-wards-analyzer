@@ -87,5 +87,15 @@ def test_extract_ward_data_from_player_logs():
     assert w4['team'] == 'dire'
     assert w4['account_id'] == 22222
     assert w4['hero_id'] == 78
+    assert w4['hero_name'] == "Brewmaster"
     assert w4['lifespan'] == 200  # 1800 - 1600
     assert w4['dewarded'] is False
+
+
+def test_hero_name_resolution():
+    api = OpenDotaAPI(cache_dir=None)
+    assert api.get_hero_name(1) == "Anti-Mage"
+    assert api.get_hero_name(63) == "Weaver"
+    assert api.get_hero_name(87) == "Disruptor"
+    assert api.get_hero_name(128) == "Snapfire"
+    assert api.get_hero_name(9999) == "Hero 9999"

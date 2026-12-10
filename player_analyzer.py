@@ -154,6 +154,7 @@ class PlayerWardProfiler:
                 w_copy['state'] = state
 
                 w_copy['hero_id'] = hero_id
+                w_copy['hero_name'] = self.api.get_hero_name(hero_id) if hero_id else None
                 w_copy['won_match'] = player_won
                 player_wards.append(w_copy)
 
@@ -385,6 +386,19 @@ class PlayerWardProfiler:
                 f.write(f"  Sentry Wards:            {sen_total}\n")
                 f.write(f"  Overall Dewarded Rate:   {dew_rate:.1f}% ({dew_total}/{total})\n")
                 f.write(f"  Avg Observer Lifespan:   {avg_life} (Max: 360s)\n\n")
+
+                hero_counts = {}
+                for w in ward_events:
+                    h_name = w.get('hero_name') or (self.api.get_hero_name(w.get('hero_id')) if w.get('hero_id') else None)
+                    if h_name:
+                        hero_counts[h_name] = hero_counts.get(h_name, 0) + 1
+
+                if hero_counts:
+                    f.write("HEROES PLAYED (Wards Placed):\n")
+                    for h_name, cnt in sorted(hero_counts.items(), key=lambda x: x[1], reverse=True):
+                        pct = (cnt / total * 100) if total else 0
+                        f.write(f"  {h_name:20s}: {cnt:3d} wards ({pct:.1f}%)\n")
+                    f.write("\n")
 
                 f.write(f"GAME STAGE BREAKDOWN:\n")
                 for stage in ['laning', 'mid_game', 'late_game']:
