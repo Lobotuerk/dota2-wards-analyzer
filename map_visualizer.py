@@ -1,370 +1,406 @@
-import matplotlib.pyplot as plt
-import matplotlib.patches as patches
+"""
+Dota 2 map visualization tools for ward placements and heatmaps.
+"""
+
+import os
+from typing import List, Dict, Tuple, Optional, Union
 import numpy as np
 from PIL import Image
-import requests
-from io import BytesIO
-from typing import List, Dict, Tuple, Optional
-import json
+
+# Use headless Agg backend to avoid crashes on systems without display servers
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
 
 class DotaMapVisualizer:
     """
-    A class for visualizing ward placements on a Dota 2 map.
+    Visualizer for plotting Dota 2 ward placements and heatmaps onto the Dota 2 minimap.
+    Correctly translates OpenDota Source 2 cell coordinates to minimap image space.
     """
-    
-    # Dota 2 map dimensions (approximate)
-    MAP_WIDTH = 16384
-    MAP_HEIGHT = 16384
-    MAP_CENTER_X = MAP_WIDTH // 2
-    MAP_CENTER_Y = MAP_HEIGHT // 2
-    
-    # Colors for different ward types and teams
+
+    # OpenDota coordinates are Source 2 cell coordinates: cell + (vec / 128.0)
+    # Legacy standard map: 64 to 192 (span: 128)
+    LEGACY_BOUNDS = (64.0, 192.0, 64.0, 192.0)
+    # Patch 7.33+ "New Frontiers" expanded map: roughly 38 to 218 (span: 180)
+    EXPANDED_BOUNDS = (38.0, 218.0, 38.0, 218.0)
+
     COLORS = {
         'observer': {
-            'radiant': '#00FF00',  # Green
-            'dire': '#FF0000'      # Red
+            'radiant': '#00FF00',  # Bright Green
+            'dire': '#FF3333'      # Bright Red
         },
         'sentry': {
-            'radiant': '#00FFFF',  # Cyan
-            'dire': '#FF00FF'      # Magenta
+            'radiant': '#00E5FF',  # Bright Cyan
+            'dire': '#E040FB'      # Bright Magenta
         }
     }
-    
-    def __init__(self, map_image_path: Optional[str] = "map.png"):
+
+    def __init__(self, map_image_path: Optional[str] = "map.png",
+                 bound_mode: str = "legacy",
+                 custom_bounds: Optional[Tuple[float, float, float, float]] = None):
         """
-        Initialize the map visualizer.
-        
+        Initialize the DotaMapVisualizer.
+
         Args:
-            map_image_path: Path to the Dota 2 map image (defaults to "map.png")
+            map_image_path: Path to the Dota 2 map image file.
+            bound_mode: 'legacy' (64..192) or 'expanded' (38..218).
+            custom_bounds: Optional tuple (min_x, max_x, min_y, max_y).
         """
         self.map_image_path = map_image_path
         self.map_image = None
-        
-        if map_image_path:
+
+        if custom_bounds:
+            self.min_x, self.max_x, self.min_y, self.max_y = custom_bounds
+        elif bound_mode == "expanded":
+            self.min_x, self.max_x, self.min_y, self.max_y = self.EXPANDED_BOUNDS
+        else:
+            self.min_x, self.max_x, self.min_y, self.max_y = self.LEGACY_BOUNDS
+
+        if map_image_path and os.path.isfile(map_image_path):
             self.load_map_image(map_image_path)
-    
+
     def load_map_image(self, image_path: str) -> bool:
         """
-        Load the Dota 2 map image.
-        
-        Args:
-            image_path: Path to the map image file
-            
-        Returns:
-            True if successful, False otherwise
+        Load the Dota 2 map image from disk.
         """
         try:
             self.map_image = Image.open(image_path)
+            self.map_image_path = image_path
             return True
         except Exception as e:
-            print(f"Error loading map image: {e}")
+            print(f"Error loading map image {image_path}: {e}")
             return False
-    
-    def download_map_image(self, save_path: str = "dota2_map.jpg") -> bool:
+
+    def normalize_coordinates(self, x: float, y: float, clamp: bool = True,
+                              coord_system: str = "auto") -> Tuple[float, float]:
         """
-        Download a Dota 2 map image from the internet.
-        
+        Normalize OpenDota coordinates to [0.0, 1.0] image space.
+
+        Dota 2 map geometry:
+        - X increases from West (Radiant base ~64) to East (Dire base ~192).
+        - Y increases from South (Radiant base ~64) to North (Dire base ~192).
+        - (128, 128) is map center (River).
+
+        In matplotlib data coordinates with extent=[0, 1, 0, 1]:
+        - x=0, y=0 is bottom-left (Radiant).
+        - x=1, y=1 is top-right (Dire).
+
         Args:
-            save_path: Where to save the downloaded image
-            
+            x, y: Coordinate values (cell units or Hammer world units).
+            clamp: Whether to clamp output to [0, 1].
+            coord_system: 'auto', 'cell', or 'world' (Hammer units -8192..8192).
+
         Returns:
-            True if successful, False otherwise
+            (norm_x, norm_y) in [0.0, 1.0] range.
         """
-        # URL to a Dota 2 map image (you may need to find a better source)
-        map_urls = [
-            "https://liquipedia.net/commons/thumb/5/56/Dota_2_Map.jpg/800px-Dota_2_Map.jpg",
-            "https://static.wikia.nocookie.net/dota2_gamepedia/images/1/14/Minimap_7.23.jpg"
-        ]
-        
-        for url in map_urls:
-            try:
-                response = requests.get(url, timeout=10)
-                response.raise_for_status()
-                
-                with open(save_path, 'wb') as f:
-                    f.write(response.content)
-                
-                # Try to load the image to verify it's valid
-                if self.load_map_image(save_path):
-                    print(f"Map image downloaded and saved to {save_path}")
-                    return True
-                    
-            except Exception as e:
-                print(f"Failed to download from {url}: {e}")
-                continue
-        
-        print("Failed to download map image from all sources")
-        return False
-    
-    def normalize_coordinates(self, x: float, y: float) -> Tuple[float, float]:
+        # If coordinates are in legacy Hammer world units (-8192..8192), convert to cell units
+        is_world = coord_system == "world" or (
+            coord_system == "auto" and (x < 0 or y < 0 or abs(x) > 256 or abs(y) > 256)
+        )
+        if is_world:
+            x = 128.0 + (x / 128.0)
+            y = 128.0 + (y / 128.0)
+
+        span_x = self.max_x - self.min_x
+        span_y = self.max_y - self.min_y
+
+        norm_x = (x - self.min_x) / span_x
+        norm_y = (y - self.min_y) / span_y
+
+        if clamp:
+            norm_x = max(0.0, min(1.0, norm_x))
+            norm_y = max(0.0, min(1.0, norm_y))
+
+        return float(norm_x), float(norm_y)
+
+    def plot_wards(self, ward_events: List[Dict],
+                   title: str = "Ward Placements",
+                   save_path: Optional[str] = None,
+                   show_plot: bool = False,
+                   show_dewards: bool = True,
+                   team: Optional[str] = None,
+                   ward_type: Optional[str] = None) -> plt.Figure:
         """
-        Normalize Dota 2 coordinates to map image coordinates.
-        
+        Plot ward placements on top of the Dota 2 minimap.
+
         Args:
-            x, y: Dota 2 world coordinates
-            
+            ward_events: List of ward event dictionaries.
+            title: Title for the plot.
+            save_path: Optional file path to save the generated image.
+            show_plot: Whether to display interactive plot window.
+            show_dewards: If True, indicates wards that were killed early with an 'x' mark.
+            team: Filter by 'radiant' or 'dire'.
+            ward_type: Filter by 'observer' or 'sentry'.
+
         Returns:
-            Normalized coordinates for plotting
+            Matplotlib Figure object.
         """
-        # Dota 2 coordinates range from approximately -8000 to 8000
-        # Normalize to 0-1 range
-        norm_x = (x + self.MAP_CENTER_X) / self.MAP_WIDTH
-        norm_y = (y + self.MAP_CENTER_Y) / self.MAP_HEIGHT
-        
-        # Clamp to valid range
-        norm_x = max(0, min(1, norm_x))
-        norm_y = max(0, min(1, norm_y))
-        
-        return norm_x, norm_y
-    
-    def plot_wards_by_time(self, ward_events: List[Dict], match_data: Dict, 
-                          time_threshold: int = 360, save_prefix: str = "wards") -> Tuple:
-        """
-        Plot ward placements split by time periods (pre and post threshold).
-        
-        Args:
-            ward_events: List of ward placement events
-            match_data: Match data containing team information
-            time_threshold: Time threshold in seconds (default 6 minutes = 360 seconds)
-            save_prefix: Prefix for saved filenames
-            
-        Returns:
-            Tuple of (pre_figure, post_figure)
-        """
-        # Split wards by time
-        pre_wards = [w for w in ward_events if w.get('time', 0) <= time_threshold]
-        post_wards = [w for w in ward_events if w.get('time', 0) > time_threshold]
-        
-        # Get team names
-        radiant_name = self._get_team_display_name(match_data, 'radiant')
-        dire_name = self._get_team_display_name(match_data, 'dire')
-        
-        # Create pre-6min visualization
-        pre_title = f"Early Game Wards (0-{time_threshold//60}min)\n{radiant_name} vs {dire_name}"
-        pre_fig = self.plot_wards(pre_wards, title=pre_title, 
-                                 save_path=f"{save_prefix}_pre6min.png", show_plot=False)
-        
-        # Create post-6min visualization
-        post_title = f"Mid/Late Game Wards ({time_threshold//60}min+)\n{radiant_name} vs {dire_name}"
-        post_fig = self.plot_wards(post_wards, title=post_title, 
-                                  save_path=f"{save_prefix}_post6min.png", show_plot=False)
-        
-        return pre_fig, post_fig
-    
-    def _get_team_display_name(self, match_data: Dict, team: str) -> str:
-        """
-        Get display name for a team.
-        
-        Args:
-            match_data: Match data
-            team: 'radiant' or 'dire'
-            
-        Returns:
-            Team display name
-        """
-        if team == 'radiant':
-            team_name = match_data.get('radiant_team_name')
-            team_tag = match_data.get('radiant_team_tag')
-        else:
-            team_name = match_data.get('dire_team_name')
-            team_tag = match_data.get('dire_team_tag')
-        
-        if team_name and team_tag:
-            return f"{team_tag} ({team_name})"
-        elif team_name:
-            return team_name
-        elif team_tag:
-            return team_tag
-        else:
-            return team.title()
-    
-    def plot_wards(self, ward_events: List[Dict], title: str = "Ward Placements", 
-                   save_path: Optional[str] = None, show_plot: bool = True):
-        """
-        Plot ward placements on the map.
-        
-        Args:
-            ward_events: List of ward placement events
-            title: Plot title
-            save_path: Path to save the plot (optional)
-            show_plot: Whether to display the plot
-            
-        Returns:
-            Matplotlib figure object
-        """
-        fig, ax = plt.subplots(1, 1, figsize=(12, 12))
-        
-        # Set up the plot
+        filtered = ward_events
+        if team:
+            filtered = [w for w in filtered if w.get('team') == team]
+        if ward_type:
+            filtered = [w for w in filtered if w.get('type') == ward_type]
+
+        fig, ax = plt.subplots(1, 1, figsize=(11, 11), dpi=150)
+
         if self.map_image:
-            # Display the map image as background
             ax.imshow(self.map_image, extent=[0, 1, 0, 1], aspect='equal')
         else:
-            # Create a simple grid background
             ax.set_xlim(0, 1)
             ax.set_ylim(0, 1)
-            ax.grid(True, alpha=0.3)
-            ax.set_facecolor('#2F4F2F')  # Dark green background
-        
-        # Plot each ward
-        for event in ward_events:
-            if event['x'] is None or event['y'] is None:
+            ax.set_facecolor('#1e293b')
+            ax.grid(True, color='#475569', alpha=0.3)
+
+        plotted_labels = set()
+
+        for ward in filtered:
+            x_raw = ward.get('x')
+            y_raw = ward.get('y')
+            if x_raw is None or y_raw is None:
                 continue
-            
-            # Normalize coordinates
-            x, y = self.normalize_coordinates(event['x'], event['y'])
-            
-            # Get color based on ward type and team
-            ward_type = event.get('type', 'observer')
-            team = event.get('team', 'radiant')
-            color = self.COLORS.get(ward_type, {}).get(team, '#FFFFFF')
-            
-            # Plot the ward
-            marker = 'o' if ward_type == 'observer' else 's'  # Circle for observer, square for sentry
-            size = 100 if ward_type == 'observer' else 80
-            
-            ax.scatter(x, y, c=color, marker=marker, s=size, 
-                      edgecolors='black', linewidth=1, alpha=0.8,
-                      label=f"{team.title()} {ward_type.title()}")
-        
-        # Remove duplicate labels
+
+            nx, ny = self.normalize_coordinates(x_raw, y_raw)
+            w_type = ward.get('type', 'observer')
+            w_team = ward.get('team', 'radiant')
+            dewarded = ward.get('dewarded', False)
+
+            color = self.COLORS.get(w_type, {}).get(w_team, '#FFFFFF')
+            marker = 'o' if w_type == 'observer' else 's'
+            size = 110 if w_type == 'observer' else 90
+
+            label_name = f"{w_team.title()} {w_type.title()}"
+            label = label_name if label_name not in plotted_labels else None
+            if label:
+                plotted_labels.add(label_name)
+
+            ax.scatter(nx, ny, c=color, marker=marker, s=size,
+                       edgecolors='black', linewidth=1.5, alpha=0.9,
+                       label=label, zorder=3)
+
+            # Highlight early dewarded wards
+            if show_dewards and dewarded:
+                ax.scatter(nx, ny, marker='x', c='#000000', s=size * 0.45,
+                           linewidth=2.0, zorder=4)
+
+        # Build legend
         handles, labels = ax.get_legend_handles_labels()
-        by_label = dict(zip(labels, handles))
-        ax.legend(by_label.values(), by_label.keys(), loc='upper right')
-        
-        ax.set_title(title, fontsize=16, fontweight='bold')
-        ax.set_xlabel('Map X Coordinate')
-        ax.set_ylabel('Map Y Coordinate')
-        
-        # Remove axis ticks for cleaner look
+        if handles:
+            ax.legend(handles, labels, loc='upper right', framealpha=0.85, facecolor='#0f172a',
+                      edgecolor='#334155', labelcolor='#f8fafc', fontsize=10)
+
+        ax.set_title(title, fontsize=15, fontweight='bold', pad=12)
         ax.set_xticks([])
         ax.set_yticks([])
-        
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+
         plt.tight_layout()
-        
+
         if save_path:
-            fig.savefig(save_path, dpi=300, bbox_inches='tight')
+            fig.savefig(save_path, dpi=200, bbox_inches='tight')
             print(f"Plot saved to {save_path}")
-        
+
         if show_plot:
             plt.show()
-        
+
         return fig
-    
-    def create_heatmap(self, ward_events: List[Dict], grid_size: int = 50,
-                      ward_type: Optional[str] = None, team: Optional[str] = None,
-                      title: str = "Ward Placement Heatmap") -> plt.Figure:
+
+    def create_heatmap(self, ward_events: List[Dict],
+                       grid_size: int = 64,
+                       ward_type: Optional[str] = None,
+                       team: Optional[str] = None,
+                       title: str = "Ward Placement Heatmap",
+                       save_path: Optional[str] = None,
+                       show_map: bool = True,
+                       alpha: float = 0.6) -> plt.Figure:
         """
-        Create a heatmap of ward placements.
-        
+        Generate a spatial density heatmap of ward placements overlaid on the map.
+
         Args:
-            ward_events: List of ward placement events
-            grid_size: Size of the heatmap grid
-            ward_type: Filter by ward type ('observer' or 'sentry')
-            team: Filter by team ('radiant' or 'dire')
-            title: Plot title
-            
+            ward_events: List of ward event dictionaries.
+            grid_size: Resolution of 2D density grid.
+            ward_type: Filter by 'observer' or 'sentry'.
+            team: Filter by 'radiant' or 'dire'.
+            title: Plot title.
+            save_path: File path to save output image.
+            show_map: Whether to render the map image underneath the heatmap.
+            alpha: Transparency of heatmap layer.
+
         Returns:
-            Matplotlib figure object
+            Matplotlib Figure object.
         """
-        # Filter events if needed
-        filtered_events = ward_events
+        filtered = ward_events
         if ward_type:
-            filtered_events = [e for e in filtered_events if e.get('type') == ward_type]
+            filtered = [w for w in filtered if w.get('type') == ward_type]
         if team:
-            filtered_events = [e for e in filtered_events if e.get('team') == team]
-        
-        # Create a grid for the heatmap
-        heatmap = np.zeros((grid_size, grid_size))
-        
-        for event in filtered_events:
-            if event['x'] is None or event['y'] is None:
+            filtered = [w for w in filtered if w.get('team') == team]
+
+        heatmap = np.zeros((grid_size, grid_size), dtype=np.float32)
+
+        for w in filtered:
+            x_raw, y_raw = w.get('x'), w.get('y')
+            if x_raw is None or y_raw is None:
                 continue
-            
-            # Normalize coordinates to grid indices
-            x, y = self.normalize_coordinates(event['x'], event['y'])
-            grid_x = int(x * (grid_size - 1))
-            grid_y = int(y * (grid_size - 1))
-            
-            # Increment the heatmap
-            heatmap[grid_y, grid_x] += 1
-        
-        # Create the plot
-        fig, ax = plt.subplots(1, 1, figsize=(10, 10))
-        
-        # Plot heatmap
-        im = ax.imshow(heatmap, cmap='hot', interpolation='bilinear', 
-                      extent=[0, 1, 0, 1], origin='lower')
-        
-        # Add colorbar
-        plt.colorbar(im, ax=ax, label='Number of Wards')
-        
-        ax.set_title(title, fontsize=16, fontweight='bold')
-        ax.set_xlabel('Map X Coordinate')
-        ax.set_ylabel('Map Y Coordinate')
-        
+
+            nx, ny = self.normalize_coordinates(x_raw, y_raw)
+            gx = int(nx * (grid_size - 1))
+            gy = int(ny * (grid_size - 1))
+            heatmap[gy, gx] += 1.0
+
+        # Optional Gaussian smoothing for visual density
+        try:
+            from scipy.ndimage import gaussian_filter
+            heatmap = gaussian_filter(heatmap, sigma=1.2)
+        except ImportError:
+            pass
+
+        fig, ax = plt.subplots(1, 1, figsize=(11, 11), dpi=150)
+
+        if show_map and self.map_image:
+            ax.imshow(self.map_image, extent=[0, 1, 0, 1], aspect='equal')
+
+        # Mask 0 values so map shows through unwarded areas
+        masked_heatmap = np.ma.masked_where(heatmap < 0.05, heatmap)
+        im = ax.imshow(masked_heatmap, cmap='plasma', interpolation='bilinear',
+                       extent=[0, 1, 0, 1], origin='lower', alpha=alpha, zorder=2)
+
+        cbar = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+        cbar.set_label('Ward Density', rotation=270, labelpad=15)
+
+        ax.set_title(title, fontsize=15, fontweight='bold', pad=12)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+
+        plt.tight_layout()
+
+        if save_path:
+            fig.savefig(save_path, dpi=200, bbox_inches='tight')
+            print(f"Heatmap saved to {save_path}")
+
         return fig
-    
+
+    def plot_wards_by_stage(self, ward_events: List[Dict],
+                            match_data: Optional[Dict] = None,
+                            save_prefix: str = "wards") -> Dict[str, plt.Figure]:
+        """
+        Plot ward placements segmented into strategic Dota 2 game phases:
+        1. Laning Stage (0 - 10 min)
+        2. Mid Game (10 - 25 min)
+        3. Late Game (25+ min)
+
+        Args:
+            ward_events: List of ward event dictionaries.
+            match_data: Optional match data containing team tags/names.
+            save_prefix: Output filename prefix.
+
+        Returns:
+            Dictionary mapping stage name to Figure object.
+        """
+        stages = {
+            'laning': [w for w in ward_events if w.get('time', 0) <= 600],
+            'mid_game': [w for w in ward_events if 600 < w.get('time', 0) <= 1500],
+            'late_game': [w for w in ward_events if w.get('time', 0) > 1500]
+        }
+
+        titles = {
+            'laning': "Laning Phase Wards (0-10 min)",
+            'mid_game': "Mid Game Wards (10-25 min)",
+            'late_game': "Late Game Wards (25+ min)"
+        }
+
+        figures = {}
+        for stage_name, stage_wards in stages.items():
+            if not stage_wards:
+                continue
+            title = titles[stage_name]
+            if match_data:
+                r_name = match_data.get('radiant_team_name', 'Radiant')
+                d_name = match_data.get('dire_team_name', 'Dire')
+                title += f"\n{r_name} vs {d_name}"
+
+            path = f"{save_prefix}_{stage_name}.png"
+            fig = self.plot_wards(stage_wards, title=title, save_path=path, show_plot=False)
+            figures[stage_name] = fig
+
+        return figures
+
+    def plot_wards_by_time(self, ward_events: List[Dict], match_data: Dict,
+                          time_threshold: int = 360, save_prefix: str = "wards") -> Tuple:
+        """
+        Backwards-compatible method to split wards at a single threshold (e.g. 6 min).
+        """
+        pre_wards = [w for w in ward_events if w.get('time', 0) <= time_threshold]
+        post_wards = [w for w in ward_events if w.get('time', 0) > time_threshold]
+
+        pre_title = f"Early Game Wards (0-{time_threshold//60}min)"
+        pre_fig = self.plot_wards(pre_wards, title=pre_title,
+                                 save_path=f"{save_prefix}_pre6min.png", show_plot=False)
+
+        post_title = f"Mid/Late Game Wards ({time_threshold//60}min+)"
+        post_fig = self.plot_wards(post_wards, title=post_title,
+                                  save_path=f"{save_prefix}_post6min.png", show_plot=False)
+
+        return pre_fig, post_fig
+
     def analyze_ward_patterns(self, ward_events: List[Dict]) -> Dict:
         """
-        Analyze ward placement patterns and return statistics.
-        
+        Compute comprehensive ward placement statistics including dewarding and lifespans.
+
         Args:
-            ward_events: List of ward placement events
-            
+            ward_events: List of ward placement events.
+
         Returns:
-            Dictionary containing analysis results
+            Dictionary containing aggregated analysis results.
         """
         analysis = {
             'total_wards': len(ward_events),
             'by_type': {},
             'by_team': {},
+            'by_stage': {'laning': 0, 'mid_game': 0, 'late_game': 0},
             'by_time': {},
+            'dewarded_count': 0,
+            'deward_rate': 0.0,
+            'avg_obs_lifespan': 0.0,
             'coordinates': []
         }
-        
+
+        obs_lifespans = []
+
         for event in ward_events:
-            # Count by type
-            ward_type = event.get('type', 'unknown')
-            analysis['by_type'][ward_type] = analysis['by_type'].get(ward_type, 0) + 1
-            
-            # Count by team
+            w_type = event.get('type', 'unknown')
+            analysis['by_type'][w_type] = analysis['by_type'].get(w_type, 0) + 1
+
             team = event.get('team', 'unknown')
             analysis['by_team'][team] = analysis['by_team'].get(team, 0) + 1
-            
-            # Group by time periods (every 5 minutes)
-            time_period = (event.get('time', 0) // 300) * 5  # 5-minute intervals
-            analysis['by_time'][time_period] = analysis['by_time'].get(time_period, 0) + 1
-            
-            # Store coordinates for further analysis
-            if event['x'] is not None and event['y'] is not None:
-                analysis['coordinates'].append((event['x'], event['y']))
-        
-        return analysis
 
-# Example usage
-if __name__ == "__main__":
-    # Create visualizer
-    visualizer = DotaMapVisualizer()
-    
-    # Try to download a map image
-    if not visualizer.download_map_image("dota2_map.jpg"):
-        print("Using basic grid background instead of map image")
-    
-    # Example ward data (you would get this from the OpenDota API)
-    example_wards = [
-        {'type': 'observer', 'team': 'radiant', 'x': -2000, 'y': -2000, 'time': 300},
-        {'type': 'observer', 'team': 'dire', 'x': 2000, 'y': 2000, 'time': 320},
-        {'type': 'sentry', 'team': 'radiant', 'x': -1000, 'y': 1000, 'time': 600},
-        {'type': 'sentry', 'team': 'dire', 'x': 1000, 'y': -1000, 'time': 620},
-    ]
-    
-    # Create visualization
-    fig = visualizer.plot_wards(example_wards, "Example Ward Placements", show_plot=False)
-    
-    # Analyze patterns
-    analysis = visualizer.analyze_ward_patterns(example_wards)
-    print("Ward Analysis:")
-    print(f"Total wards: {analysis['total_wards']}")
-    print(f"By type: {analysis['by_type']}")
-    print(f"By team: {analysis['by_team']}")
-    print(f"By time: {analysis['by_time']}")
+            t = event.get('time', 0)
+            if t <= 600:
+                analysis['by_stage']['laning'] += 1
+            elif t <= 1500:
+                analysis['by_stage']['mid_game'] += 1
+            else:
+                analysis['by_stage']['late_game'] += 1
+
+            # 5-minute intervals
+            interval = max(0, (t // 300) * 5)
+            analysis['by_time'][interval] = analysis['by_time'].get(interval, 0) + 1
+
+            if event.get('dewarded'):
+                analysis['dewarded_count'] += 1
+
+            if w_type == 'observer' and event.get('lifespan') is not None:
+                obs_lifespans.append(event['lifespan'])
+
+            if event.get('x') is not None and event.get('y') is not None:
+                analysis['coordinates'].append((event['x'], event['y']))
+
+        if ward_events:
+            analysis['deward_rate'] = round(analysis['dewarded_count'] / len(ward_events), 3)
+
+        if obs_lifespans:
+            analysis['avg_obs_lifespan'] = round(float(np.mean(obs_lifespans)), 1)
+
+        return analysis

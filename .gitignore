@@ -10,6 +10,10 @@ env/
 venv/
 ENV/
 
+# Local cache
+.cache/
+
+
 # IDE / Editor
 .idea/
 .vscode/
@@ -21,10 +25,12 @@ ENV/
 Thumbs.db
 
 # Generated match analysis outputs
-match_*_wards.png
-match_*_pre6min.png
-match_*_post6min.png
+match_*_*.png
 match_*_analysis.txt
+player_*_*.png
+player_*_dossier.txt
 test_wards.png
+sample_wards.png
 example_wards.png
+example_heatmap.png
 recent_matches_wards.png

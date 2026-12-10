@@ -1,170 +1,147 @@
-# Dota 2 Ward Analysis Tool
+# Dota 2 Ward Analysis & Player Profiling Tool
 
-This project provides tools for fetching and visualizing ward placement data from Dota 2 matches using the OpenDota API.
+A Python toolkit for extracting, analyzing, and visualizing authentic ward placement data from Dota 2 matches and player replays using the OpenDota API.
 
 ## Features
 
-- **OpenDota API Integration**: Fetch detailed match data including ward placements
-- **Ward Visualization**: Plot ward locations on a Dota 2 map
-- **Pattern Analysis**: Analyze ward placement patterns by team, type, and time
-- **Heatmap Generation**: Create heatmaps showing popular ward locations
-- **Multiple Data Sources**: Extract ward data from both objectives and match logs
+- **Authentic Replay Extraction**: Extracts exact ward placements directly from players' `obs_log` and `sen_log`.
+- **Dewarding & Lifespan Tracking**: Correlates placement events with `obs_left_log` and `sen_left_log` to detect dewards, killers, and exact ward lifespans.
+- **Accurate Minimap Projection**: Accurately translates OpenDota Source 2 floating-point cell coordinates to the Dota 2 minimap.
+- **Game Stage Segmentation**: Visualizes ward placements across critical game phases:
+  - *Laning Stage* (0–10 min)
+  - *Mid Game* (10–25 min)
+  - *Late Game* (25+ min)
+- **Player Profiling & Replay Analysis**: Analyze a player's replays across multiple games to discover their favorite ward spots, situational tendencies (playing from ahead vs. behind), and deward vulnerabilities using spatial clustering.
+- **Local Replay Cache & Rate Limiting**: Caches match data in `.cache/` to prevent redundant network requests and automatically handles HTTP 429 backoff.
+- **Headless Execution Safe**: Fully supported in CLI/headless Linux environments using the non-interactive `Agg` backend.
+
+---
 
 ## Installation
 
-1. Clone or download this repository
-2. Install the required dependencies:
+1. Clone or download this repository:
+```bash
+git clone https://github.com/Lobotuerk/dota2-wards-analyzer.git
+cd dota2-wards-analyzer
+```
 
+2. Install dependencies:
 ```bash
 pip install -r requirements.txt
 ```
 
-## Quick Start
+---
 
-Run the main application:
+## Usage
 
+### 1. Match Analysis (`main.py`)
+
+Analyze a specific match by ID:
 ```bash
-python main.py
+python main.py --match 8503709383
 ```
 
-The application provides several options:
-1. Analyze a specific match by ID
-2. Analyze recent public matches
-3. Create example visualizations
-4. Exit
+Batch analyze match IDs listed in `match_ids.txt`:
+```bash
+python main.py --file match_ids.txt
+```
 
-## Usage Examples
+**Generated Outputs for each match:**
+- `match_<id>_wards.png`: Full match ward overlay with observers, sentries, and deward markers.
+- `match_<id>_heatmap.png`: Ward density heatmap overlaid directly on the minimap.
+- `match_<id>_laning.png`: Wards placed in early game (0–10 min).
+- `match_<id>_mid_game.png`: Wards placed in mid game (10–25 min).
+- `match_<id>_late_game.png`: Wards placed in late game (25+ min).
+- `match_<id>_analysis.txt`: Comprehensive report with team stats, deward rates, lifespans, and player ward counts.
 
-### Analyzing a Specific Match
+---
+
+### 2. Player Replay Profiling (`player_analyzer.py`)
+
+Profile a specific player across their recent parsed replays by their Steam32 `account_id`:
+```bash
+python player_analyzer.py --player 100971733 --matches 15
+```
+
+**Generated Player Dossier Outputs:**
+- `player_<id>_top_spots.png`: Minimap highlighting the player's top recurring ward spots (clustered by ~450 unit vision radius) with frequency badges and safety indicators.
+- `player_<id>_situations.png`: Side-by-side comparison of where the player wards when their team is **Ahead** (> +2.5k gold lead) vs. when **Behind** (< -2.5k gold deficit).
+- `player_<id>_dossier.txt`: Scouting report ranking their favorite spots, deward vulnerabilities, and game stage habits.
+
+---
+
+### 3. Programmatic Python API
 
 ```python
 from opendota_api import OpenDotaAPI
 from map_visualizer import DotaMapVisualizer
+from player_analyzer import PlayerWardProfiler
 
-# Initialize API client
+# Initialize API and Visualizer
 api = OpenDotaAPI()
-visualizer = DotaMapVisualizer()
+visualizer = DotaMapVisualizer(map_image_path="map.png")
 
-# Fetch match data
-match_id = 7000000000  # Replace with actual match ID
-match_data = api.get_match_data(match_id)
+# Fetch and extract authentic wards
+match_data = api.get_match_data(8503709383)
+wards = api.extract_ward_data(match_data)
 
-# Extract ward data
-ward_events = api.extract_ward_data(match_data)
-ward_log_events = api.get_ward_events_from_log(match_data)
-all_wards = ward_events + ward_log_events
+print(f"Extracted {len(wards)} wards:")
+for w in wards[:3]:
+    print(f"[{w['time']}s] {w['team'].upper()} {w['type']} at ({w['x']:.1f}, {w['y']:.1f}) - Dewarded: {w['dewarded']}")
 
-# Create visualization
-fig = visualizer.plot_wards(all_wards, title=f"Ward Placements - Match {match_id}")
+# Plot wards on minimap
+fig = visualizer.plot_wards(wards, title="Match 8503709383 Ward Placements", save_path="wards.png")
 
-# Analyze patterns
-analysis = visualizer.analyze_ward_patterns(all_wards)
-print(f"Total wards: {analysis['total_wards']}")
+# Cluster player spots across matches
+profiler = PlayerWardProfiler(api=api, visualizer=visualizer)
+player_wards = profiler.extract_player_wards_from_match(account_id=100971733, match_data=match_data)
+clusters = profiler.cluster_ward_spots(player_wards)
+print(f"Identified {len(clusters)} distinct strategic spots for this player.")
 ```
 
-### Creating a Heatmap
+---
 
-```python
-# Create a heatmap of all ward placements
-heatmap_fig = visualizer.create_heatmap(all_wards, 
-                                       title="Ward Placement Heatmap")
+## Coordinate System
 
-# Create heatmap for specific ward type
-observer_heatmap = visualizer.create_heatmap(all_wards, 
-                                           ward_type="observer",
-                                           title="Observer Ward Heatmap")
+OpenDota's replay parser exports Source 2 floating-point **cell coordinates**:
+$$\text{coordinate} = \text{cell} + \frac{\text{vec}}{128.0}$$
+
+- **Playable Map Range**: `[64.0, 192.0]` on both X and Y axes (span: 128 cells).
+- **Map Center (River)**: `(128.0, 128.0)`.
+- **Bottom-Left (Radiant fountain)**: `(~64.0, ~64.0)`.
+- **Top-Right (Dire fountain)**: `(~192.0, ~192.0)`.
+
+Minimap projection formula:
+$$\text{norm}_x = \frac{x - 64.0}{128.0}, \quad \text{norm}_y = \frac{y - 64.0}{128.0}$$
+
+*(For expanded Patch 7.33+ "New Frontiers" maps, pass `--bounds expanded` for `[38.0, 218.0]` range).*
+
+---
+
+## Running Tests
+
+Run the test suite with `pytest`:
+```bash
+pytest
 ```
 
-## Understanding the Data
-
-### OpenDota API Response
-
-When you fetch match data from the OpenDota API, ward information can be found in several places:
-
-1. **Objectives Array**: Contains ward placement events with coordinates
-2. **Player Stats**: Contains aggregate ward counts per player
-3. **Match Log**: May contain detailed event information
-
-### Ward Data Structure
-
-Each ward event contains:
-- `type`: 'observer' or 'sentry'
-- `team`: 'radiant' or 'dire'
-- `x`, `y`: World coordinates on the Dota 2 map
-- `time`: Game time when the ward was placed
-- `player_slot`: Which player placed the ward
-
-### Coordinate System
-
-Dota 2 uses a coordinate system where:
-- Map ranges from approximately -8000 to +8000 on both axes
-- (0, 0) is the center of the map
-- Positive Y is towards the top (Dire side)
-- Positive X is towards the right
-
-## API Rate Limits
-
-The OpenDota API has rate limits:
-- **Without API key**: 60 requests per minute
-- **With API key**: 1200 requests per minute
-
-To use an API key:
-
-```python
-api = OpenDotaAPI(api_key="your_api_key_here")
-```
-
-Get a free API key at: https://www.opendota.com/api-keys
+---
 
 ## File Structure
 
 ```
 wards_dota2/
-├── main.py              # Main application with menu interface
-├── opendota_api.py      # OpenDota API client
-├── map_visualizer.py    # Ward visualization tools
-├── requirements.txt     # Python dependencies
-└── README.md           # This file
+├── main.py                  # CLI application for single match and batch analysis
+├── player_analyzer.py       # Player profiling and situational spot clustering
+├── opendota_api.py          # OpenDota API client with caching and deward tracking
+├── map_visualizer.py        # Minimap coordinate projection, plotting, and heatmaps
+├── map.png                  # Calibrated base Dota 2 map
+├── match_ids.txt            # List of parsed match IDs for batch processing
+├── examples.py              # Usage examples and data schema overview
+├── requirements.txt         # Dependencies
+├── pytest.ini               # Pytest configuration
+└── tests/                   # Automated unit tests
+    ├── test_opendota_api.py
+    ├── test_map_visualizer.py
+    └── test_player_analyzer.py
 ```
-
-## Limitations
-
-1. **Replay Parsing**: Not all matches have parsed replay data, especially older matches
-2. **Ward Coordinates**: Only matches with parsed replays contain exact ward coordinates
-3. **API Availability**: Depends on OpenDota API uptime and rate limits
-
-## Example Output
-
-The tool generates:
-- Scatter plots showing individual ward placements
-- Heatmaps showing popular ward locations
-- Statistical analysis of ward patterns
-- PNG files saved locally for further use
-
-## Contributing
-
-Feel free to contribute by:
-- Adding new visualization types
-- Improving coordinate normalization
-- Adding more detailed analysis features
-- Supporting additional data sources
-
-## License
-
-This project is for educational purposes. Please respect OpenDota's API terms of service.
-
-## Troubleshooting
-
-### "No ward data found"
-- The match replay may not be parsed
-- Try a more recent match ID
-- Check if the match exists
-
-### Import errors
-- Ensure all dependencies are installed: `pip install -r requirements.txt`
-- Check your Python version (3.7+ recommended)
-
-### Map image not loading
-- The tool will download a map image automatically
-- If download fails, it will use a basic grid background
-- You can manually provide a map image path
