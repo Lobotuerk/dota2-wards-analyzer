@@ -46,13 +46,13 @@ Batch analyze match IDs listed in `match_ids.txt`:
 python main.py --file match_ids.txt
 ```
 
-**Generated Outputs for each match:**
-- `match_<id>_wards.png`: Full match ward overlay with observers, sentries, and deward markers.
-- `match_<id>_heatmap.png`: Ward density heatmap overlaid directly on the minimap.
-- `match_<id>_laning.png`: Wards placed in early game (0–10 min).
-- `match_<id>_mid_game.png`: Wards placed in mid game (10–25 min).
-- `match_<id>_late_game.png`: Wards placed in late game (25+ min).
-- `match_<id>_analysis.txt`: Comprehensive report with team stats, deward rates, lifespans, and player ward counts.
+**Generated Outputs (saved in `results/match_<id>/`):**
+- `results/match_<id>/wards.png`: Full match ward overlay with observers, sentries, and deward markers.
+- `results/match_<id>/heatmap.png`: Ward density heatmap overlaid directly on the minimap.
+- `results/match_<id>/wards_laning.png`: Wards placed in early game (0–10 min).
+- `results/match_<id>/wards_mid_game.png`: Wards placed in mid game (10–25 min).
+- `results/match_<id>/wards_late_game.png`: Wards placed in late game (25+ min).
+- `results/match_<id>/analysis.txt`: Comprehensive report with team stats, deward rates, lifespans, and player ward counts.
 
 ---
 
@@ -63,10 +63,10 @@ Profile a specific player across their recent parsed replays by their Steam32 `a
 python player_analyzer.py --player 100971733 --matches 15
 ```
 
-**Generated Player Dossier Outputs:**
-- `player_<id>_top_spots.png`: Minimap highlighting the player's top recurring ward spots (clustered by ~450 unit vision radius) with frequency badges and safety indicators.
-- `player_<id>_situations.png`: Side-by-side comparison of where the player wards when their team is **Ahead** (> +2.5k gold lead) vs. when **Behind** (< -2.5k gold deficit).
-- `player_<id>_dossier.txt`: Scouting report ranking their favorite spots, deward vulnerabilities, and game stage habits.
+**Generated Player Dossier Outputs (saved in `results/player_<id>/`):**
+- `results/player_<id>/top_spots.png`: Minimap highlighting the player's top recurring ward spots (clustered by ~450 unit vision radius) with frequency badges and safety indicators.
+- `results/player_<id>/situations.png`: Side-by-side comparison of where the player wards when their team is **Ahead** (> +2.5k gold lead) vs. when **Behind** (< -2.5k gold deficit).
+- `results/player_<id>/dossier.txt`: Scouting report ranking their favorite spots, deward vulnerabilities, and game stage habits.
 
 ---
 

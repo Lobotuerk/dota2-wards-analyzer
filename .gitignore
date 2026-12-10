@@ -10,8 +10,9 @@ env/
 venv/
 ENV/
 
-# Local cache
+# Local cache and analysis results
 .cache/
+results/
 
 
 # IDE / Editor

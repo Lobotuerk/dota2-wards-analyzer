@@ -425,7 +425,8 @@ def main():
     parser = argparse.ArgumentParser(description="Dota 2 Player Ward Profiler")
     parser.add_argument("--player", type=int, required=True, help="Steam32 account ID of player to analyze")
     parser.add_argument("--matches", type=int, default=15, help="Number of recent matches to fetch")
-    parser.add_argument("--output-dir", type=str, default=".", help="Directory to save player profiles")
+    parser.add_argument("--output-dir", type=str, default="results",
+                        help="Base directory for results (default: results)")
 
     args = parser.parse_args()
 
@@ -438,14 +439,21 @@ def main():
         return
 
     clusters = profiler.cluster_ward_spots(wards)
-    os.makedirs(args.output_dir, exist_ok=True)
-    prefix = os.path.join(args.output_dir, f"player_{args.player}")
 
-    profiler.plot_top_spots(wards, clusters, top_n=8, save_path=f"{prefix}_top_spots.png")
-    profiler.plot_situational_comparison(wards, save_path=f"{prefix}_situations.png")
-    profiler.save_player_dossier(args.player, wards, clusters, f"{prefix}_dossier.txt")
+    player_dir = os.path.join(args.output_dir, f"player_{args.player}")
+    os.makedirs(player_dir, exist_ok=True)
 
-    print(f"✓ Player profiling completed for {args.player}!")
+    profiler.plot_top_spots(wards, clusters, top_n=8,
+                            save_path=os.path.join(player_dir, "top_spots.png"))
+    profiler.plot_situational_comparison(wards,
+                                         save_path=os.path.join(player_dir, "situations.png"))
+    profiler.save_player_dossier(args.player, wards, clusters,
+                                 os.path.join(player_dir, "dossier.txt"))
+
+    print(f"\n✓ Player profiling completed! Outputs saved to {player_dir}/:")
+    print(f"  - top_spots.png (Recurring spot map)")
+    print(f"  - situations.png (Ahead vs Behind comparison)")
+    print(f"  - dossier.txt (Scouting report)")
 
 
 if __name__ == "__main__":

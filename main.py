@@ -61,15 +61,16 @@ def load_match_ids(filename: Optional[str] = None) -> List[int]:
 def analyze_and_visualize_match(api: OpenDotaAPI,
                                 visualizer: DotaMapVisualizer,
                                 match_id: int,
-                                output_dir: str = ".") -> bool:
+                                base_output_dir: str = "results") -> bool:
     """
     Fetch, analyze, and generate visualizations for a single Dota 2 match.
+    Results are saved into {base_output_dir}/match_{match_id}/.
 
     Args:
         api: OpenDotaAPI client instance.
         visualizer: DotaMapVisualizer instance.
         match_id: Match ID to process.
-        output_dir: Directory where output images and text summaries are saved.
+        base_output_dir: Base directory for results (default: "results").
 
     Returns:
         True if successfully analyzed, False otherwise.
@@ -106,14 +107,14 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
         d_name = get_team_display_name(match_data, 'dire')
         title = f"Ward Placements - {r_name} vs {d_name} (Match {match_id})"
 
-        os.makedirs(output_dir, exist_ok=True)
-        prefix = os.path.join(output_dir, f"match_{match_id}")
+        match_dir = os.path.join(base_output_dir, f"match_{match_id}")
+        os.makedirs(match_dir, exist_ok=True)
 
         # 1. Full match ward scatter plot (distinguishing observers, sentries, and dewarded spots)
         visualizer.plot_wards(
             all_wards,
             title=title,
-            save_path=f"{prefix}_wards.png",
+            save_path=os.path.join(match_dir, "wards.png"),
             show_dewards=True,
             show_plot=False
         )
@@ -122,7 +123,7 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
         visualizer.create_heatmap(
             all_wards,
             title=f"Ward Density Heatmap - Match {match_id}",
-            save_path=f"{prefix}_heatmap.png",
+            save_path=os.path.join(match_dir, "heatmap.png"),
             show_map=True
         )
 
@@ -130,7 +131,7 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
         visualizer.plot_wards_by_stage(
             all_wards,
             match_data=match_data,
-            save_prefix=prefix
+            save_prefix=os.path.join(match_dir, "wards")
         )
 
         # 4. Legacy pre-6min and post-6min plots
@@ -138,18 +139,18 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
             all_wards,
             match_data=match_data,
             time_threshold=360,
-            save_prefix=prefix
+            save_prefix=os.path.join(match_dir, "wards")
         )
 
         # 5. Statistical Analysis Report
         analysis = visualizer.analyze_ward_patterns(all_wards)
-        save_analysis_to_file(match_id, match_data, analysis, all_wards, output_dir=output_dir)
+        save_analysis_to_file(match_id, match_data, analysis, all_wards, output_dir=match_dir)
 
-        print(f"  ✓ Saved outputs for match {match_id}:")
-        print(f"    - {prefix}_wards.png (Full match overlay)")
-        print(f"    - {prefix}_heatmap.png (Density heatmap)")
-        print(f"    - {prefix}_laning.png, {prefix}_mid_game.png, {prefix}_late_game.png (Phase breakdowns)")
-        print(f"    - {prefix}_analysis.txt (Detailed report)")
+        print(f"  ✓ Saved outputs to {match_dir}/:")
+        print(f"    - wards.png (Full match overlay)")
+        print(f"    - heatmap.png (Density heatmap)")
+        print(f"    - wards_laning.png, wards_mid_game.png, wards_late_game.png (Phase breakdowns)")
+        print(f"    - analysis.txt (Detailed report)")
 
         return True
 
@@ -159,11 +160,11 @@ def analyze_and_visualize_match(api: OpenDotaAPI,
 
 
 def save_analysis_to_file(match_id: int, match_data: Dict, analysis: Dict,
-                          ward_events: List[Dict], output_dir: str = "."):
+                          ward_events: List[Dict], output_dir: str):
     """
-    Save detailed ward analysis and statistics to a text report.
+    Save detailed ward analysis and statistics to a text report in output_dir/analysis.txt.
     """
-    filepath = os.path.join(output_dir, f"match_{match_id}_analysis.txt")
+    filepath = os.path.join(output_dir, "analysis.txt")
     duration_minutes = match_data.get('duration', 0) // 60
     radiant_win = match_data.get('radiant_win', False)
 
@@ -213,16 +214,17 @@ def save_analysis_to_file(match_id: int, match_data: Dict, analysis: Dict,
         print(f"Warning: Failed to save analysis report {filepath}: {e}")
 
 
-def batch_process(match_ids: List[int], api: OpenDotaAPI, visualizer: DotaMapVisualizer):
+def batch_process(match_ids: List[int], api: OpenDotaAPI, visualizer: DotaMapVisualizer,
+                  base_output_dir: str = "results"):
     """
     Process a list of match IDs sequentially.
     """
-    print(f"\nProcessing {len(match_ids)} match IDs...")
+    print(f"\nProcessing {len(match_ids)} match IDs into {base_output_dir}/...")
     successful = 0
 
     for i, match_id in enumerate(match_ids, 1):
         print(f"\n[{i}/{len(match_ids)}] Processing match {match_id}...")
-        success = analyze_and_visualize_match(api, visualizer, match_id)
+        success = analyze_and_visualize_match(api, visualizer, match_id, base_output_dir=base_output_dir)
         if success:
             successful += 1
         if i < len(match_ids):
@@ -231,12 +233,15 @@ def batch_process(match_ids: List[int], api: OpenDotaAPI, visualizer: DotaMapVis
     print(f"\n=== Summary ===")
     print(f"Total Matches: {len(match_ids)}")
     print(f"Successfully Analyzed: {successful}")
+    print(f"Results stored under: {base_output_dir}/match_<id>/")
 
 
 def main():
     parser = argparse.ArgumentParser(description="Dota 2 Ward Analysis and Visualization Tool")
     parser.add_argument("--match", type=int, help="Analyze a specific match ID")
     parser.add_argument("--file", type=str, help="Path to text file containing match IDs (one per line)")
+    parser.add_argument("--output-dir", type=str, default="results",
+                        help="Base directory for analysis results (default: results)")
     parser.add_argument("--map", type=str, default="map.png", help="Path to map image file")
     parser.add_argument("--bounds", type=str, default="legacy", choices=["legacy", "expanded"],
                         help="Map bounds mode: legacy (64-192) or expanded (38-218 for 7.33+)")
@@ -248,11 +253,11 @@ def main():
     visualizer = DotaMapVisualizer(map_image_path=args.map, bound_mode=args.bounds)
 
     if args.match:
-        analyze_and_visualize_match(api, visualizer, args.match)
+        analyze_and_visualize_match(api, visualizer, args.match, base_output_dir=args.output_dir)
     else:
         match_ids = load_match_ids(args.file)
         if match_ids:
-            batch_process(match_ids, api, visualizer)
+            batch_process(match_ids, api, visualizer, base_output_dir=args.output_dir)
         else:
             print("No match IDs found. Provide --match <ID> or add match IDs to 'match_ids.txt'.")
 
