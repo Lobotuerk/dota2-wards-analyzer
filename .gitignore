@@ -1,0 +1,30 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Generated match analysis outputs
+match_*_wards.png
+match_*_pre6min.png
+match_*_post6min.png
+match_*_analysis.txt
+test_wards.png
+example_wards.png
+recent_matches_wards.png
