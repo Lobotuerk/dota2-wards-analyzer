@@ -182,3 +182,36 @@ def test_ward_predictor_nn_training_and_inference():
 
     spots = predictor.find_top_spots(density, top_k=5)
     assert len(spots) == 5
+
+
+def test_neural_game_state_encoder(tmp_path):
+    from neural_state_encoder import NeuralGameStateEncoder
+
+    encoder = NeuralGameStateEncoder(n_clusters=6, latent_dim=16, device="cpu")
+
+    # Generate synthetic telemetry vectors
+    synthetic_telemetry = np.random.rand(24, 7).astype(np.float32)
+
+    loss = encoder.train_encoder(synthetic_telemetry, epochs=5, lr=2e-3)
+    assert isinstance(loss, float)
+    assert encoder.is_trained is True
+
+    # Test encoding single vector
+    test_vec = synthetic_telemetry[0]
+    sid, slabel, z_latent = encoder.encode(test_vec)
+
+    assert 0 <= sid < 6
+    assert isinstance(slabel, str)
+    assert z_latent.shape == (16,)
+
+    # Test save and load
+    save_file = tmp_path / "test_encoder.pt"
+    encoder.save(str(save_file))
+    assert save_file.exists()
+
+    loaded_enc = NeuralGameStateEncoder(n_clusters=6, latent_dim=16, device="cpu")
+    loaded_enc.load(str(save_file))
+    assert loaded_enc.is_trained is True
+
+    sid2, _, _ = loaded_enc.encode(test_vec)
+    assert sid2 == sid

@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 
 from territory_vision import DotaTerritoryModel
 from game_state_classifier import UnsupervisedGameStateClassifier
+from neural_state_encoder import NeuralGameStateEncoder
 from ward_predictor_kde import WardPredictorKDE
 from ward_predictor_nn import WardPredictorNN
 from map_visualizer import DotaMapVisualizer
@@ -24,13 +25,24 @@ class WardPredictorPipeline:
     """
     End-to-end orchestrator for training and predicting enemy ward locations.
     Evaluates both Path A (Statistical KDE) and Path B (Deep Learning Neural U-Net).
+    Supports both Neural Autoencoder State Representation and Unsupervised K-Means clustering.
     """
 
-    def __init__(self, grid_size: int = 64, n_states: int = 4,
+    def __init__(self, grid_size: int = 64, n_states: int = 6,
+                 state_encoder_type: str = "neural",
                  map_image_path: str = "map.png"):
         self.grid_size = grid_size
+        self.n_states = n_states
+        self.state_encoder_type = state_encoder_type
         self.territory_model = DotaTerritoryModel(grid_size=grid_size)
-        self.state_classifier = UnsupervisedGameStateClassifier(n_clusters=n_states)
+
+        if state_encoder_type == "neural":
+            self.neural_encoder = NeuralGameStateEncoder(n_clusters=n_states, latent_dim=16)
+            self.state_classifier = None
+        else:
+            self.neural_encoder = None
+            self.state_classifier = UnsupervisedGameStateClassifier(n_clusters=n_states)
+
         self.predictor_kde = WardPredictorKDE(grid_size=grid_size, territory_model=self.territory_model)
         self.predictor_nn = WardPredictorNN(grid_size=grid_size, territory_model=self.territory_model)
         self.visualizer = DotaMapVisualizer(map_image_path=map_image_path, bound_mode="expanded")
@@ -78,7 +90,7 @@ class WardPredictorPipeline:
                 active_allied_count = len(self.territory_model.get_active_wards(wards, t, allied_side))
 
                 # 2. Extract feature vector for unsupervised state clustering
-                feat = self.state_classifier.extract_features(
+                feat = UnsupervisedGameStateClassifier.extract_features(
                     match_data=match_data,
                     time_seconds=t,
                     allied_team=allied_side,
@@ -109,8 +121,8 @@ class WardPredictorPipeline:
     def train(self, match_data_list: List[Dict], nn_epochs: int = 25) -> Dict:
         """
         Train the entire pipeline on historical matches:
-        1. Fit unsupervised game state clustering
-        2. Assign discrete state IDs to each sample
+        1. Train neural state encoder or fit K-Means clustering
+        2. Assign discrete state IDs and latent vectors to each sample
         3. Train Path A (KDE)
         4. Train Path B (Neural U-Net with FiLM)
 
@@ -121,17 +133,27 @@ class WardPredictorPipeline:
         samples, features = self.build_dataset_from_matches(match_data_list)
         print(f"Extracted {len(samples)} valid ward placement snapshots.")
 
-        # 1. Fit Unsupervised Game State Classifier
-        print("Clustering unsupervised macro game states...")
-        self.state_classifier.fit(features)
+        # 1. Train or Fit State Model
+        if self.state_encoder_type == "neural":
+            print(f"Training Neural Game State Autoencoder ({self.n_states} learned states)...")
+            self.neural_encoder.train_encoder(features, epochs=35)
+            for s in samples:
+                sid, slabel, z_lat = self.neural_encoder.encode(s['metrics'])
+                s['state_id'] = sid
+                s['state_label'] = slabel
+                s['latent_state'] = z_lat
+            discovered_labels = self.neural_encoder.state_labels
+        else:
+            print(f"Clustering {self.n_states} unsupervised macro game states (K-Means)...")
+            self.state_classifier.fit(features)
+            for s in samples:
+                sid, slabel = self.state_classifier.predict(s['metrics'])
+                s['state_id'] = sid
+                s['state_label'] = slabel
+                s['latent_state'] = None
+            discovered_labels = self.state_classifier.state_labels
 
-        # 2. Assign state IDs to all samples
-        for s in samples:
-            sid, slabel = self.state_classifier.predict(s['metrics'])
-            s['state_id'] = sid
-            s['state_label'] = slabel
-
-        # 3. Train Path A: Parameterized KDE
+        # 2. Train Path A: Parameterized KDE
         print("Training Path A: Parameterized 2D KDE...")
         kde_samples = [
             {'team_id': s['enemy_team_id'], 'state_id': s['state_id'], 'x': s['target_x'], 'y': s['target_y']}
@@ -139,7 +161,7 @@ class WardPredictorPipeline:
         ]
         self.predictor_kde.train_from_matches(kde_samples)
 
-        # 4. Train Path B: PyTorch Neural Spatial Model
+        # 3. Train Path B: PyTorch Neural Spatial Model
         print(f"Training Path B: Deep Learning FiLM U-Net ({nn_epochs} epochs)...")
         nn_samples = [
             {
@@ -147,6 +169,7 @@ class WardPredictorPipeline:
                 'team_id': s['enemy_team_id'],
                 'state_id': s['state_id'],
                 'metrics': s['metrics'],
+                'latent_state': s.get('latent_state'),
                 'target_x': s['target_x'],
                 'target_y': s['target_y']
             }
@@ -158,7 +181,7 @@ class WardPredictorPipeline:
         return {
             'total_samples': len(samples),
             'unique_teams': len(set(s['enemy_team_id'] for s in samples)),
-            'states_discovered': self.state_classifier.state_labels,
+            'states_discovered': discovered_labels,
             'nn_final_loss': final_loss
         }
 
@@ -168,14 +191,6 @@ class WardPredictorPipeline:
         """
         Run inference on a live game snapshot to predict enemy ward locations.
         Generates predictions for both Path A and Path B.
-
-        Returns:
-            Dictionary containing:
-                - state_id & state_label
-                - allied_vision mask
-                - enemy_negative_territory mask
-                - path_a: {density, top_spots}
-                - path_b: {density, top_spots}
         """
         enemy_side = 'dire' if allied_team == 'radiant' else 'radiant'
         if enemy_team_id is None:
@@ -194,17 +209,22 @@ class WardPredictorPipeline:
         allied_vis = masks['allied_vision']
         enemy_neg = masks['enemy_negative_territory']
 
-        # 2. Extract live metrics & predict unsupervised state
+        # 2. Extract live metrics & predict state
         terr_pct = float(np.mean(allied_vis > 0.3))
         active_wards = len(self.territory_model.get_active_wards(all_wards, time_seconds, allied_team))
-        metrics = self.state_classifier.extract_features(
+        metrics = UnsupervisedGameStateClassifier.extract_features(
             match_data=match_data,
             time_seconds=time_seconds,
             allied_team=allied_team,
             allied_territory_pct=terr_pct,
             active_allied_wards=active_wards
         )
-        state_id, state_label = self.state_classifier.predict(metrics)
+
+        if self.state_encoder_type == "neural":
+            state_id, state_label, latent_state = self.neural_encoder.encode(metrics)
+        else:
+            state_id, state_label = self.state_classifier.predict(metrics)
+            latent_state = None
 
         # 3. Path A: Statistical Parameterized KDE
         density_kde = self.predictor_kde.predict_density(
@@ -220,7 +240,8 @@ class WardPredictorPipeline:
             spatial_map=spatial_map,
             enemy_team_id=enemy_team_id,
             state_id=state_id,
-            metrics=metrics
+            metrics=metrics,
+            latent_state=latent_state
         )
         spots_nn = self.predictor_nn.find_top_spots(density_nn, top_k=5)
 
@@ -231,6 +252,7 @@ class WardPredictorPipeline:
             'enemy_side': enemy_side,
             'state_id': state_id,
             'state_label': state_label,
+            'latent_state': latent_state,
             'allied_vision': allied_vis,
             'enemy_negative_territory': enemy_neg,
             'path_a_kde': {

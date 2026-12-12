@@ -33,15 +33,17 @@ class WardPredictionUNet(nn.Module):
     """
     Conditioned Spatial Neural Network that maps Allied Vision + Enemy Negative Territory
     to a 2D Ward Placement Probability Map, conditioned on Team and Game State.
+    Supports both discrete state indices and continuous neural latent state vectors.
     """
-    def __init__(self, num_teams: int = 50, num_states: int = 5,
-                 metrics_dim: int = 7, embed_dim: int = 16):
+    def __init__(self, num_teams: int = 50, num_states: int = 16,
+                 metrics_dim: int = 7, latent_dim: int = 16, embed_dim: int = 16):
         super().__init__()
 
         # Embeddings & Condition Projections
         self.team_embed = nn.Embedding(num_teams, embed_dim)
         self.state_embed = nn.Embedding(num_states, embed_dim)
         self.metrics_fc = nn.Linear(metrics_dim, embed_dim)
+        self.latent_state_fc = nn.Linear(latent_dim, embed_dim)
 
         cond_dim = embed_dim * 3
         self.cond_mlp = nn.Sequential(
@@ -73,7 +75,8 @@ class WardPredictionUNet(nn.Module):
         self.out_conv = nn.Conv2d(32, 1, kernel_size=3, padding=1)
 
     def forward(self, spatial_map: torch.Tensor, team_idx: torch.Tensor,
-                state_idx: torch.Tensor, metrics: torch.Tensor) -> torch.Tensor:
+                state_idx: torch.Tensor, metrics: torch.Tensor,
+                latent_state: Optional[torch.Tensor] = None) -> torch.Tensor:
         """
         Forward pass producing spatial probability logits.
 
@@ -82,13 +85,17 @@ class WardPredictionUNet(nn.Module):
             team_idx: (batch,) integer team index
             state_idx: (batch,) integer state index
             metrics: (batch, 7) float game metrics vector
+            latent_state: Optional (batch, latent_dim) continuous neural state embedding
 
         Returns:
             (batch, 1, 64, 64) probability distribution over the grid.
         """
         # Build conditioning representation
         t_emb = self.team_embed(team_idx)
-        s_emb = self.state_embed(state_idx)
+        if latent_state is not None:
+            s_emb = F.relu(self.latent_state_fc(latent_state))
+        else:
+            s_emb = self.state_embed(state_idx)
         m_emb = F.relu(self.metrics_fc(metrics))
         cond = torch.cat([t_emb, s_emb, m_emb], dim=1)
         cond = self.cond_mlp(cond)
@@ -174,12 +181,20 @@ class WardPredictorNN:
 
         # Prepare PyTorch Tensors
         maps_list, teams_list, states_list, metrics_list, targets_list = [], [], [], [], []
+        latents_list = []
+        has_latents = any(s.get('latent_state') is not None for s in samples)
 
         for s in samples:
             maps_list.append(s['spatial_map'])
             teams_list.append(self._get_team_idx(s['team_id']))
             states_list.append(s['state_id'])
             metrics_list.append(s['metrics'])
+            if has_latents:
+                val = s.get('latent_state')
+                if val is not None:
+                    latents_list.append(np.array(val, dtype=np.float32))
+                else:
+                    latents_list.append(np.zeros(16, dtype=np.float32))
 
             # Create 2D Gaussian ground truth target
             tg = np.zeros((self.grid_size, self.grid_size), dtype=np.float32)
@@ -197,7 +212,12 @@ class WardPredictorNN:
         t_metrics = torch.tensor(np.array(metrics_list, dtype=np.float32), device=self.device)
         t_targets = torch.tensor(np.array(targets_list, dtype=np.float32), device=self.device).unsqueeze(1)
 
-        dataset = torch.utils.data.TensorDataset(t_maps, t_teams, t_states, t_metrics, t_targets)
+        if has_latents:
+            t_latents = torch.tensor(np.array(latents_list, dtype=np.float32), device=self.device)
+            dataset = torch.utils.data.TensorDataset(t_maps, t_teams, t_states, t_metrics, t_targets, t_latents)
+        else:
+            dataset = torch.utils.data.TensorDataset(t_maps, t_teams, t_states, t_metrics, t_targets)
+
         loader = torch.utils.data.DataLoader(dataset, batch_size=min(16, len(samples)), shuffle=True)
 
         optimizer = torch.optim.Adam(self.model.parameters(), lr=lr, weight_decay=1e-5)
@@ -206,12 +226,16 @@ class WardPredictorNN:
         final_loss = 0.0
         for epoch in range(epochs):
             total_loss = 0.0
-            for b_maps, b_teams, b_states, b_metrics, b_targets in loader:
+            for batch in loader:
                 optimizer.zero_grad()
-                pred_probs = self.model(b_maps, b_teams, b_states, b_metrics)
+                if has_latents:
+                    b_maps, b_teams, b_states, b_metrics, b_targets, b_latents = batch
+                    pred_probs = self.model(b_maps, b_teams, b_states, b_metrics, latent_state=b_latents)
+                else:
+                    b_maps, b_teams, b_states, b_metrics, b_targets = batch
+                    pred_probs = self.model(b_maps, b_teams, b_states, b_metrics)
 
                 # KL divergence loss between predicted distribution and target heatmap
-                # KL(target || pred) = sum target * log(target / pred)
                 kl_loss = F.kl_div(torch.log(pred_probs + 1e-7), b_targets, reduction='batchmean')
                 kl_loss.backward()
                 optimizer.step()
@@ -222,7 +246,8 @@ class WardPredictorNN:
         return float(final_loss)
 
     def predict_density(self, spatial_map: np.ndarray, enemy_team_id: str,
-                        state_id: int, metrics: np.ndarray) -> np.ndarray:
+                        state_id: int, metrics: np.ndarray,
+                        latent_state: Optional[np.ndarray] = None) -> np.ndarray:
         """
         Generate spatial ward probability density using the trained neural network.
 
@@ -240,9 +265,10 @@ class WardPredictorNN:
         t_team = torch.tensor([team_idx], dtype=torch.int64, device=self.device)
         t_state = torch.tensor([state_id], dtype=torch.int64, device=self.device)
         t_metrics = torch.tensor(metrics, dtype=torch.float32, device=self.device).unsqueeze(0)
+        t_latent = torch.tensor(latent_state, dtype=torch.float32, device=self.device).unsqueeze(0) if latent_state is not None else None
 
         with torch.no_grad():
-            probs = self.model(t_map, t_team, t_state, t_metrics)
+            probs = self.model(t_map, t_team, t_state, t_metrics, latent_state=t_latent)
 
         density = probs.squeeze().cpu().numpy()
         return density / (np.sum(density) + 1e-7)
