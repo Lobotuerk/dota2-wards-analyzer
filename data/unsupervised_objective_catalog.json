@@ -1,0 +1,464 @@
+{
+  "Top River & Power Rune": {
+    "id": 0,
+    "name": "Top River & Power Rune",
+    "center_cell": [
+      111.11077117919922,
+      141.48983764648438
+    ],
+    "center_world": [
+      -2161.8212890625,
+      1726.69921875
+    ],
+    "radius_cells": 13.002557754516602,
+    "radius_world": 1664.327392578125,
+    "ward_count": 158,
+    "ward_share_pct": 10.807113543091655,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 108.0655288696289,
+        "cell_y": 142.75172424316406,
+        "world_x": -2551.6123046875,
+        "world_y": 1888.220703125,
+        "frequency": 29
+      },
+      {
+        "rank": 2,
+        "cell_x": 114.70000457763672,
+        "cell_y": 150.3565216064453,
+        "world_x": -1702.3994140625,
+        "world_y": 2861.634765625,
+        "frequency": 23
+      },
+      {
+        "rank": 3,
+        "cell_x": 115.90910339355469,
+        "cell_y": 143.08636474609375,
+        "world_x": -1547.634765625,
+        "world_y": 1931.0546875,
+        "frequency": 22
+      }
+    ]
+  },
+  "Dire Safe Lane Outpost": {
+    "id": 1,
+    "name": "Dire Safe Lane Outpost",
+    "center_cell": [
+      108.1385498046875,
+      181.91781616210938
+    ],
+    "center_world": [
+      -2542.265625,
+      6901.48046875
+    ],
+    "radius_cells": 17.04568099975586,
+    "radius_world": 2181.84716796875,
+    "ward_count": 140,
+    "ward_share_pct": 9.575923392612859,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 108.2125015258789,
+        "cell_y": 181.29998779296875,
+        "world_x": -2532.7998046875,
+        "world_y": 6822.3984375,
+        "frequency": 16
+      },
+      {
+        "rank": 2,
+        "cell_x": 93.86000061035156,
+        "cell_y": 183.95999145507812,
+        "world_x": -4369.919921875,
+        "world_y": 7162.87890625,
+        "frequency": 15
+      },
+      {
+        "rank": 3,
+        "cell_x": 117.39286041259766,
+        "cell_y": 188.35714721679688,
+        "world_x": -1357.7138671875,
+        "world_y": 7725.71484375,
+        "frequency": 14
+      }
+    ]
+  },
+  "South Lotus Pool & Tormentor": {
+    "id": 2,
+    "name": "South Lotus Pool & Tormentor",
+    "center_cell": [
+      173.00709533691406,
+      97.7708740234375
+    ],
+    "center_world": [
+      5760.908203125,
+      -3869.328125
+    ],
+    "radius_cells": 17.2573184967041,
+    "radius_world": 2208.936767578125,
+    "ward_count": 127,
+    "ward_share_pct": 8.686730506155952,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 164.51577758789062,
+        "cell_y": 111.92632293701172,
+        "world_x": 4674.01953125,
+        "world_y": -2057.4306640625,
+        "frequency": 19
+      },
+      {
+        "rank": 2,
+        "cell_x": 174.31332397460938,
+        "cell_y": 85.04000091552734,
+        "world_x": 5928.10546875,
+        "world_y": -5498.8798828125,
+        "frequency": 15
+      },
+      {
+        "rank": 3,
+        "cell_x": 180.0066680908203,
+        "cell_y": 101.04666137695312,
+        "world_x": 6656.853515625,
+        "world_y": -3450.02734375,
+        "frequency": 15
+      }
+    ]
+  },
+  "Radiant Triangle & Tormentor": {
+    "id": 3,
+    "name": "Radiant Triangle & Tormentor",
+    "center_cell": [
+      116.99758911132812,
+      90.944580078125
+    ],
+    "center_world": [
+      -1408.30859375,
+      -4743.09375
+    ],
+    "radius_cells": 18.04960060119629,
+    "radius_world": 2310.348876953125,
+    "ward_count": 83,
+    "ward_share_pct": 5.677154582763338,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 117.9631576538086,
+        "cell_y": 93.97895812988281,
+        "world_x": -1284.7158203125,
+        "world_y": -4354.693359375,
+        "frequency": 38
+      },
+      {
+        "rank": 2,
+        "cell_x": 128.75555419921875,
+        "cell_y": 97.74444580078125,
+        "world_x": 96.7109375,
+        "world_y": -3872.7109375,
+        "frequency": 9
+      },
+      {
+        "rank": 3,
+        "cell_x": 114.03333282470703,
+        "cell_y": 80.41666412353516,
+        "world_x": -1787.7333984375,
+        "world_y": -6090.6669921875,
+        "frequency": 6
+      }
+    ]
+  },
+  "Dire Triangle & Tormentor": {
+    "id": 4,
+    "name": "Dire Triangle & Tormentor",
+    "center_cell": [
+      165.43093872070312,
+      134.94459533691406
+    ],
+    "center_world": [
+      4791.16015625,
+      888.908203125
+    ],
+    "radius_cells": 19.974300384521484,
+    "radius_world": 2556.71044921875,
+    "ward_count": 139,
+    "ward_share_pct": 9.507523939808483,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 163.96539306640625,
+        "cell_y": 133.89231872558594,
+        "world_x": 4603.5703125,
+        "world_y": 754.216796875,
+        "frequency": 52
+      },
+      {
+        "rank": 2,
+        "cell_x": 151.16921997070312,
+        "cell_y": 127.83846282958984,
+        "world_x": 2965.66015625,
+        "world_y": -20.6767578125,
+        "frequency": 13
+      },
+      {
+        "rank": 3,
+        "cell_x": 151.91000366210938,
+        "cell_y": 134.63998413085938,
+        "world_x": 3060.48046875,
+        "world_y": 849.91796875,
+        "frequency": 10
+      }
+    ]
+  },
+  "North Roshan Pit & Twin Gate": {
+    "id": 5,
+    "name": "North Roshan Pit & Twin Gate",
+    "center_cell": [
+      84.680419921875,
+      155.57421875
+    ],
+    "center_world": [
+      -5544.90625,
+      3529.5
+    ],
+    "radius_cells": 15.831889152526855,
+    "radius_world": 2026.4818115234375,
+    "ward_count": 97,
+    "ward_share_pct": 6.6347469220246245,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 90.80999755859375,
+        "cell_y": 145.14999389648438,
+        "world_x": -4760.3203125,
+        "world_y": 2195.19921875,
+        "frequency": 20
+      },
+      {
+        "rank": 2,
+        "cell_x": 80.51818084716797,
+        "cell_y": 168.154541015625,
+        "world_x": -6077.6728515625,
+        "world_y": 5139.78125,
+        "frequency": 11
+      },
+      {
+        "rank": 3,
+        "cell_x": 92.47777557373047,
+        "cell_y": 166.57777404785156,
+        "world_x": -4546.8447265625,
+        "world_y": 4937.955078125,
+        "frequency": 9
+      }
+    ]
+  },
+  "Mid Lane River Crossing": {
+    "id": 6,
+    "name": "Mid Lane River Crossing",
+    "center_cell": [
+      127.93799591064453,
+      127.66802215576172
+    ],
+    "center_world": [
+      -7.9365234375,
+      -42.4931640625
+    ],
+    "radius_cells": 13.830911636352539,
+    "radius_world": 1770.356689453125,
+    "ward_count": 150,
+    "ward_share_pct": 10.259917920656635,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 122.63077545166016,
+        "cell_y": 121.84230041503906,
+        "world_x": -687.2607421875,
+        "world_y": -788.185546875,
+        "frequency": 26
+      },
+      {
+        "rank": 2,
+        "cell_x": 117.68499755859375,
+        "cell_y": 126.29500579833984,
+        "world_x": -1320.3203125,
+        "world_y": -218.2392578125,
+        "frequency": 20
+      },
+      {
+        "rank": 3,
+        "cell_x": 134.17222595214844,
+        "cell_y": 134.08334350585938,
+        "world_x": 790.044921875,
+        "world_y": 778.66796875,
+        "frequency": 18
+      }
+    ]
+  },
+  "Radiant Main Jungle": {
+    "id": 7,
+    "name": "Radiant Main Jungle",
+    "center_cell": [
+      89.34573364257812,
+      119.19146728515625
+    ],
+    "center_world": [
+      -4947.74609375,
+      -1127.4921875
+    ],
+    "radius_cells": 20.066001892089844,
+    "radius_world": 2568.4482421875,
+    "ward_count": 94,
+    "ward_share_pct": 6.429548563611491,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 93.9804458618164,
+        "cell_y": 119.95435333251953,
+        "world_x": -4354.5029296875,
+        "world_y": -1029.8427734375,
+        "frequency": 46
+      },
+      {
+        "rank": 2,
+        "cell_x": 91.36249542236328,
+        "cell_y": 133.97500610351562,
+        "world_x": -4689.6005859375,
+        "world_y": 764.80078125,
+        "frequency": 8
+      },
+      {
+        "rank": 3,
+        "cell_x": 85.29999542236328,
+        "cell_y": 115.25714874267578,
+        "world_x": -5465.6005859375,
+        "world_y": -1631.0849609375,
+        "frequency": 7
+      }
+    ]
+  },
+  "Bot River & Power Rune": {
+    "id": 8,
+    "name": "Bot River & Power Rune",
+    "center_cell": [
+      138.94700622558594,
+      109.31768035888672
+    ],
+    "center_world": [
+      1401.216796875,
+      -2391.3369140625
+    ],
+    "radius_cells": 13.731169700622559,
+    "radius_world": 1757.5897216796875,
+    "ward_count": 198,
+    "ward_share_pct": 13.543091655266759,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 131.08460998535156,
+        "cell_y": 113.18461608886719,
+        "world_x": 394.830078125,
+        "world_y": -1896.369140625,
+        "frequency": 26
+      },
+      {
+        "rank": 2,
+        "cell_x": 135.81199645996094,
+        "cell_y": 107.35200500488281,
+        "world_x": 999.935546875,
+        "world_y": -2642.943359375,
+        "frequency": 25
+      },
+      {
+        "rank": 3,
+        "cell_x": 143.6840057373047,
+        "cell_y": 120.62799072265625,
+        "world_x": 2007.552734375,
+        "world_y": -943.6171875,
+        "frequency": 25
+      }
+    ]
+  },
+  "Radiant Safe Lane Camp Block": {
+    "id": 9,
+    "name": "Radiant Safe Lane Camp Block",
+    "center_cell": [
+      150.15576171875,
+      74.98929595947266
+    ],
+    "center_world": [
+      2835.9375,
+      -6785.3701171875
+    ],
+    "radius_cells": 17.14457893371582,
+    "radius_world": 2194.506103515625,
+    "ward_count": 140,
+    "ward_share_pct": 9.575923392612859,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 150.60000610351562,
+        "cell_y": 64.05453491210938,
+        "world_x": 2892.80078125,
+        "world_y": -8185.01953125,
+        "frequency": 22
+      },
+      {
+        "rank": 2,
+        "cell_x": 160.15713500976562,
+        "cell_y": 82.70000457763672,
+        "world_x": 4116.11328125,
+        "world_y": -5798.3994140625,
+        "frequency": 14
+      },
+      {
+        "rank": 3,
+        "cell_x": 143.97271728515625,
+        "cell_y": 89.48181915283203,
+        "world_x": 2044.5078125,
+        "world_y": -4930.3271484375,
+        "frequency": 11
+      }
+    ]
+  },
+  "Dire Main Jungle": {
+    "id": 10,
+    "name": "Dire Main Jungle",
+    "center_cell": [
+      133.11764526367188,
+      157.01028442382812
+    ],
+    "center_world": [
+      655.05859375,
+      3713.31640625
+    ],
+    "radius_cells": 16.906532287597656,
+    "radius_world": 2164.0361328125,
+    "ward_count": 136,
+    "ward_share_pct": 9.30232558139535,
+    "cliffs": [
+      {
+        "rank": 1,
+        "cell_x": 136.00001525878906,
+        "cell_y": 155.84259033203125,
+        "world_x": 1024.001953125,
+        "world_y": 3563.8515625,
+        "frequency": 54
+      },
+      {
+        "rank": 2,
+        "cell_x": 127.1181869506836,
+        "cell_y": 145.47727966308594,
+        "world_x": -112.8720703125,
+        "world_y": 2237.091796875,
+        "frequency": 22
+      },
+      {
+        "rank": 3,
+        "cell_x": 124.23076629638672,
+        "cell_y": 157.61538696289062,
+        "world_x": -482.4619140625,
+        "world_y": 3790.76953125,
+        "frequency": 13
+      }
+    ]
+  }
+}
