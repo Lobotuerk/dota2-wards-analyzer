@@ -19,6 +19,11 @@ from neural_state_encoder import NeuralGameStateEncoder
 from team_profiler import TeamStyleProfiler
 from ward_predictor_kde import WardPredictorKDE
 from ward_predictor_nn import WardPredictorNN
+from candidate_anchor_predictor import CandidateAnchorPredictor
+from unsupervised_objective_catalog import UnsupervisedObjectiveCatalog
+from objective_ward_predictor import TacticalObjectivePredictor, TACTICAL_OBJECTIVES
+from vision_presence_classifier import VisionPresenceClassifier
+from live_production_advisor import LiveDewardAdvisor
 from map_visualizer import DotaMapVisualizer
 from opendota_api import OpenDotaAPI
 
@@ -26,20 +31,22 @@ from opendota_api import OpenDotaAPI
 class WardPredictorPipeline:
     """
     End-to-end orchestrator for training and predicting enemy ward locations.
-    Evaluates both Path A (Statistical KDE) and Path B (Deep Learning Neural U-Net).
-    Supports Unsupervised Team Profiling and non-redundant 1-channel spatial representations.
+    Evaluates Path A (KDE), Path B (Neural U-Net), Candidate Anchor POIs (Diverse NMS),
+    Unsupervised K=11 Objective Catalog, and Real-Time Vision Presence Filter.
     """
 
     def __init__(self, grid_size: int = 64, n_states: int = 6,
                  in_channels: int = 1,
                  state_encoder_type: str = "neural",
                  use_team_profiles: bool = True,
+                 num_anchors: int = 45,
                  map_image_path: str = "map.png"):
         self.grid_size = grid_size
         self.n_states = n_states
         self.in_channels = in_channels
         self.state_encoder_type = state_encoder_type
         self.use_team_profiles = use_team_profiles
+        self.num_anchors = num_anchors
         self.territory_model = DotaTerritoryModel(grid_size=grid_size)
 
         if state_encoder_type == "neural":
@@ -56,6 +63,14 @@ class WardPredictorPipeline:
             in_channels=in_channels,
             territory_model=self.territory_model
         )
+
+        # Advanced Production & Tactical Modules
+        self.anchor_predictor = CandidateAnchorPredictor(num_anchors=num_anchors)
+        self.objective_catalog = UnsupervisedObjectiveCatalog(k_clusters=11)
+        self.objective_predictor = TacticalObjectivePredictor()
+        self.presence_classifier = VisionPresenceClassifier()
+        self.live_advisor = LiveDewardAdvisor(self.presence_classifier, self.objective_predictor)
+
         self.visualizer = DotaMapVisualizer(map_image_path=map_image_path, bound_mode="expanded")
         self.api = OpenDotaAPI()
 
@@ -191,11 +206,25 @@ class WardPredictorPipeline:
         final_loss = self.predictor_nn.train_model(nn_samples, epochs=nn_epochs)
         print(f"Neural model training complete. Final loss: {final_loss:.4f}")
 
+        # 5. Train Advanced Tactical Modules
+        print("Training Candidate Anchor POI Predictor (Diverse NMS)...")
+        self.anchor_predictor.train(match_data_list, epochs=nn_epochs)
+
+        print("Fitting Unsupervised Objective Catalog (K=11)...")
+        self.objective_catalog.fit(match_data_list)
+
+        print("Fitting Tactical Objective Predictor...")
+        self.objective_predictor.fit(match_data_list)
+
+        print("Training Real-Time Vision Presence Classifier...")
+        self.presence_classifier.train(match_data_list, epochs=max(10, nn_epochs))
+
         return {
             'total_samples': len(samples),
             'unique_teams': len(set(s['enemy_team_id'] for s in samples)),
             'states_discovered': discovered_labels,
-            'nn_final_loss': final_loss
+            'nn_final_loss': final_loss,
+            'objectives_discovered': len(self.objective_catalog.objectives)
         }
 
     def predict(self, match_data: Dict, all_wards: List[Dict],
@@ -266,6 +295,34 @@ class WardPredictorPipeline:
         )
         spots_nn = self.predictor_nn.find_top_spots(density_nn, top_k=5)
 
+        # 6. Candidate Anchor POI Prediction (Diverse NMS & Tower Proximity)
+        top_anchors = self.anchor_predictor.predict_top_anchors(
+            match_data=match_data,
+            all_wards=all_wards,
+            time_seconds=time_seconds,
+            allied_team=allied_team,
+            top_k=5,
+            diverse_nms=True
+        )
+
+        # 7. Real-Time Tactical Objective & Vision Presence
+        active_obj = self.objective_predictor.infer_active_objective(match_data, time_seconds, allied_team)
+        p_vision = self.presence_classifier.predict_presence_probability(
+            match_data=match_data,
+            all_wards=all_wards,
+            time_seconds=time_seconds,
+            allied_team=allied_team,
+            objective_name=active_obj
+        )
+        obj_spots = self.objective_predictor.predict_objective_sentries(active_obj, top_k=3)
+
+        # 8. Macro Rotation Target
+        live_advice = self.live_advisor.get_live_advice(
+            gsi_payload=match_data,
+            all_known_wards=all_wards,
+            allied_team=allied_team
+        )
+
         return {
             'time_seconds': time_seconds,
             'allied_team': allied_team,
@@ -285,7 +342,16 @@ class WardPredictorPipeline:
             'path_b_nn': {
                 'density': density_nn,
                 'top_spots': spots_nn
-            }
+            },
+            'candidate_anchors': top_anchors,
+            'objective_advice': {
+                'active_objective': active_obj,
+                'p_vision': p_vision,
+                'action': 'DEWARD_NOW' if p_vision >= 0.50 else 'SAVE_SENTRY',
+                'hud_message': f"DEWARD ALERT ({p_vision*100:.0f}% Vision)" if p_vision >= 0.50 else f"Vision unlikely ({p_vision*100:.0f}%)",
+                'top_spots': obj_spots
+            },
+            'macro_rotation_target': live_advice.get('macro_rotation_target')
         }
 
     def visualize_prediction_comparison(self, prediction_result: Dict,
