@@ -96,20 +96,56 @@ class TacticalObjectivePredictor:
             })
         return results
 
-    def infer_active_objective(self, match_data: Dict, time_seconds: int, allied_team: str) -> str:
+    def infer_active_objective(self, match_data: Dict, time_seconds: int, allied_team: str,
+                               hero_pos: Optional[Tuple[float, float]] = None) -> str:
         """
-        Infer the most relevant active objective based on living towers and match time.
+        Infer the most relevant active tactical objective.
+
+        Resolution Priority:
+        1. If player / allied hero coordinate (x, y) is provided (from live GSI hero/minimap),
+           return the closest canonical objective within reach.
+        2. Otherwise, dynamically resolve based on:
+           - Day / Night cycle (determining whether Roshan is North or South)
+           - Clock Phase:
+             * Phase 1 (< 10m): Mid River Power Runes & Bounty/Wisdom contest
+             * Phase 2 (10-25m): Triangle & Tormentor (offensive if ahead on towers, defensive if behind)
+             * Phase 3 (25m+): Active Roshan Pit (North or South depending on Day/Night)
         """
+        # 1. Proximity to Player / Allied Hero (if provided)
+        if hero_pos is not None:
+            best_obj = None
+            best_dist = float('inf')
+            for name, (ox, oy, r) in TACTICAL_OBJECTIVES.items():
+                d = np.hypot(hero_pos[0] - ox, hero_pos[1] - oy)
+                if d < best_dist:
+                    best_dist = d
+                    best_obj = name
+            if best_obj is not None:
+                return best_obj
+
+        # 2. Autonomous Telemetry Resolution
         rad_b = self.territory_model.get_alive_towers(match_data, time_seconds, 'radiant')
         dire_b = self.territory_model.get_alive_towers(match_data, time_seconds, 'dire')
+        allied_towers = len(rad_b) if allied_team == 'radiant' else len(dire_b)
+        enemy_towers = len(dire_b) if allied_team == 'radiant' else len(rad_b)
 
-        # Early game: mid river power runes
+        minute = time_seconds // 60
+        # Patch 7.42a Day/Night Cycle (5-minute periods: even=Day, odd=Night)
+        is_daytime = (minute // 5) % 2 == 0
+        active_roshan_pit = 'Lotus Pool & Tormentor (South)' if is_daytime else 'Roshan Pit & Twin Gate (North)'
+
+        # Laning Phase (< 10 min): Power Runes & Mid River
         if time_seconds < 600:
             return 'Mid River & Top Power Rune' if time_seconds % 240 < 120 else 'Mid River & Bot Power Rune'
 
-        # Mid game (10-25m): Roshan / Triangle
-        if time_seconds < 1500:
-            return 'Dire Triangle & Tormentor' if allied_team == 'radiant' else 'Radiant Triangle & Tormentor'
+        # Late Game (25+ min): Roshan is the primary macro win condition
+        if time_seconds >= 1500:
+            return active_roshan_pit
 
-        # Late game: Roshan Pit or Base Jungles
-        return 'Roshan Pit & Twin Gate (North)'
+        # Mid Game (10 - 25 min): Objective depends on offensive vs defensive front line
+        if allied_towers >= enemy_towers:
+            # Ahead / Aggressive: invade enemy triangle / tormentor
+            return 'Dire Triangle & Tormentor' if allied_team == 'radiant' else 'Radiant Triangle & Tormentor'
+        else:
+            # Behind / Defensive: protect own triangle & tormentor
+            return 'Radiant Triangle & Tormentor' if allied_team == 'radiant' else 'Dire Triangle & Tormentor'
