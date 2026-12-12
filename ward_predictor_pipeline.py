@@ -271,17 +271,27 @@ class WardPredictorPipeline:
         ax1.set_title("Opposite Team Negative Territory Area\n(Inverted Allied Vision Mask)", fontsize=12, fontweight='bold')
         ax1.set_xticks([]); ax1.set_yticks([])
 
+        # Sentry True Sight radius in normalized coordinates (1000 units / 18944 total span)
+        sentry_radius_norm = 1000.0 / 18944.0
+
         # --- Panel 2: Path A (Statistical KDE) ---
         if self.visualizer.map_image:
             ax2.imshow(self.visualizer.map_image, extent=[0, 1, 0, 1], aspect='equal')
         im2 = ax2.imshow(prediction_result['path_a_kde']['density'], cmap='plasma',
                          extent=[0, 1, 0, 1], origin='lower', alpha=0.6)
-        # Highlight top predicted spots
+        # Highlight top predicted spots with Sentry True Sight circles
         for i, s in enumerate(prediction_result['path_a_kde']['top_spots'], 1):
             nx, ny = self.visualizer.normalize_coordinates(s['cell_x'], s['cell_y'])
+            # Sentry True Sight aura (1000 units)
+            circle = plt.Circle((nx, ny), radius=sentry_radius_norm, color='#10b981',
+                                fill=True, alpha=0.12, linestyle='--', linewidth=1.2, zorder=4)
+            border = plt.Circle((nx, ny), radius=sentry_radius_norm, color='#10b981',
+                                fill=False, linestyle='--', linewidth=1.5, alpha=0.85, zorder=4)
+            ax2.add_patch(circle)
+            ax2.add_patch(border)
             ax2.scatter(nx, ny, s=180, c='#10b981', edgecolors='#ffffff', linewidth=2.0, zorder=5)
             ax2.text(nx, ny, f"#{i}", color='#ffffff', fontsize=8, fontweight='bold', ha='center', va='center', zorder=6)
-        ax2.set_title("Path A: Parameterized 2D KDE\n(Bayesian Shrinkage * Territory Mask)", fontsize=12, fontweight='bold')
+        ax2.set_title("Path A: Parameterized 2D KDE\n(Circles = 1,000 Unit Sentry True Sight)", fontsize=12, fontweight='bold')
         ax2.set_xticks([]); ax2.set_yticks([])
 
         # --- Panel 3: Path B (Neural Network) ---
@@ -291,9 +301,15 @@ class WardPredictorPipeline:
                          extent=[0, 1, 0, 1], origin='lower', alpha=0.6)
         for i, s in enumerate(prediction_result['path_b_nn']['top_spots'], 1):
             nx, ny = self.visualizer.normalize_coordinates(s['cell_x'], s['cell_y'])
+            circle = plt.Circle((nx, ny), radius=sentry_radius_norm, color='#6366f1',
+                                fill=True, alpha=0.12, linestyle='--', linewidth=1.2, zorder=4)
+            border = plt.Circle((nx, ny), radius=sentry_radius_norm, color='#6366f1',
+                                fill=False, linestyle='--', linewidth=1.5, alpha=0.85, zorder=4)
+            ax3.add_patch(circle)
+            ax3.add_patch(border)
             ax3.scatter(nx, ny, s=180, c='#6366f1', edgecolors='#ffffff', linewidth=2.0, zorder=5)
             ax3.text(nx, ny, f"#{i}", color='#ffffff', fontsize=8, fontweight='bold', ha='center', va='center', zorder=6)
-        ax3.set_title("Path B: Deep Learning FiLM U-Net\n(Spatial Conv + Team/State Conditioning)", fontsize=12, fontweight='bold')
+        ax3.set_title("Path B: Deep Learning FiLM U-Net\n(Circles = 1,000 Unit Sentry True Sight)", fontsize=12, fontweight='bold')
         ax3.set_xticks([]); ax3.set_yticks([])
 
         # Ground truth enemy wards

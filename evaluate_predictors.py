@@ -27,10 +27,22 @@ def evaluate_model_on_wards(pipeline: WardPredictorPipeline,
     if not enemy_wards:
         return {}
 
+    # Sentry Ward True Sight radius (1000 world units / 128.0 = 7.8125 cells)
+    SENTRY_RADIUS_WORLD = 1000.0
+    SENTRY_RADIUS_CELLS = SENTRY_RADIUS_WORLD / 128.0
+
     kde_distances = []
     nn_distances = []
     kde_top5_hits = []
     nn_top5_hits = []
+
+    kde_sentry_hit_top1 = []
+    kde_sentry_hit_top3 = []
+    kde_sentry_hit_top5 = []
+
+    nn_sentry_hit_top1 = []
+    nn_sentry_hit_top3 = []
+    nn_sentry_hit_top5 = []
 
     for w in enemy_wards:
         wx, wy = w.get('x'), w.get('y')
@@ -46,17 +58,28 @@ def evaluate_model_on_wards(pipeline: WardPredictorPipeline,
             allied_team=allied_team
         )
 
-        # 1. Distance to nearest top-5 hotspot
+        # 1. Distance & Sentry True Sight hits
         spots_kde = pred['path_a_kde']['top_spots']
         spots_nn = pred['path_b_nn']['top_spots']
 
         if spots_kde:
-            min_dist_kde = min(np.hypot(wx - s['cell_x'], wy - s['cell_y']) for s in spots_kde)
+            dists_kde = [np.hypot(wx - s['cell_x'], wy - s['cell_y']) for s in spots_kde]
+            min_dist_kde = min(dists_kde)
             kde_distances.append(min_dist_kde)
 
+            # Hit if actual ward is within Sentry True Sight radius of predicted spots
+            kde_sentry_hit_top1.append(dists_kde[0] <= SENTRY_RADIUS_CELLS)
+            kde_sentry_hit_top3.append(any(d <= SENTRY_RADIUS_CELLS for d in dists_kde[:3]))
+            kde_sentry_hit_top5.append(any(d <= SENTRY_RADIUS_CELLS for d in dists_kde[:5]))
+
         if spots_nn:
-            min_dist_nn = min(np.hypot(wx - s['cell_x'], wy - s['cell_y']) for s in spots_nn)
+            dists_nn = [np.hypot(wx - s['cell_x'], wy - s['cell_y']) for s in spots_nn]
+            min_dist_nn = min(dists_nn)
             nn_distances.append(min_dist_nn)
+
+            nn_sentry_hit_top1.append(dists_nn[0] <= SENTRY_RADIUS_CELLS)
+            nn_sentry_hit_top3.append(any(d <= SENTRY_RADIUS_CELLS for d in dists_nn[:3]))
+            nn_sentry_hit_top5.append(any(d <= SENTRY_RADIUS_CELLS for d in dists_nn[:5]))
 
         # 2. Top 5% probability mass coverage
         density_kde = pred['path_a_kde']['density']
@@ -76,7 +99,13 @@ def evaluate_model_on_wards(pipeline: WardPredictorPipeline,
         'kde_mean_dist_world': float(np.mean(kde_distances) * 128.0) if kde_distances else 0.0,
         'nn_mean_dist_world': float(np.mean(nn_distances) * 128.0) if nn_distances else 0.0,
         'kde_top5pct_hit_rate': float(np.mean(kde_top5_hits)) if kde_top5_hits else 0.0,
-        'nn_top5pct_hit_rate': float(np.mean(nn_top5_hits)) if nn_top5_hits else 0.0
+        'nn_top5pct_hit_rate': float(np.mean(nn_top5_hits)) if nn_top5_hits else 0.0,
+        'kde_sentry_hit_top1': float(np.mean(kde_sentry_hit_top1)) if kde_sentry_hit_top1 else 0.0,
+        'kde_sentry_hit_top3': float(np.mean(kde_sentry_hit_top3)) if kde_sentry_hit_top3 else 0.0,
+        'kde_sentry_hit_top5': float(np.mean(kde_sentry_hit_top5)) if kde_sentry_hit_top5 else 0.0,
+        'nn_sentry_hit_top1': float(np.mean(nn_sentry_hit_top1)) if nn_sentry_hit_top1 else 0.0,
+        'nn_sentry_hit_top3': float(np.mean(nn_sentry_hit_top3)) if nn_sentry_hit_top3 else 0.0,
+        'nn_sentry_hit_top5': float(np.mean(nn_sentry_hit_top5)) if nn_sentry_hit_top5 else 0.0
     }
 
 
@@ -156,6 +185,15 @@ def main():
         avg_kde_hit = np.mean([m['kde_top5pct_hit_rate'] for m in valid_metrics]) * 100
         avg_nn_hit = np.mean([m['nn_top5pct_hit_rate'] for m in valid_metrics]) * 100
 
+        # Sentry True Sight Hit Rates
+        kde_hit_1 = np.mean([m['kde_sentry_hit_top1'] for m in valid_metrics]) * 100
+        kde_hit_3 = np.mean([m['kde_sentry_hit_top3'] for m in valid_metrics]) * 100
+        kde_hit_5 = np.mean([m['kde_sentry_hit_top5'] for m in valid_metrics]) * 100
+
+        nn_hit_1 = np.mean([m['nn_sentry_hit_top1'] for m in valid_metrics]) * 100
+        nn_hit_3 = np.mean([m['nn_sentry_hit_top3'] for m in valid_metrics]) * 100
+        nn_hit_5 = np.mean([m['nn_sentry_hit_top5'] for m in valid_metrics]) * 100
+
         report_path = os.path.join(args.output_dir, "benchmark_report.txt")
         with open(report_path, 'w', encoding='utf-8') as f:
             f.write("========================================================================\n")
@@ -166,7 +204,8 @@ def main():
             f.write("  1. Territory Model: Opposite team area defined as negative (1.0 - allied_vision)\n")
             f.write("  2. Game State Classifier: Unsupervised K-Means/GMM clustering over telemetry\n")
             f.write("  3. Path A: Parameterized 2D KDE with Bayesian shrinkage and territory mask\n")
-            f.write("  4. Path B: Deep Learning FiLM U-Net with team and state embeddings\n\n")
+            f.write("  4. Path B: Deep Learning FiLM U-Net with team and state embeddings\n")
+            f.write("  5. Evaluation Metric: 1,000 unit Sentry Ward True Sight radius coverage\n\n")
 
             f.write("DISCOVERED GAME STATES:\n")
             for sid, sname in train_stats['states_discovered'].items():
@@ -175,9 +214,14 @@ def main():
 
             f.write("BENCHMARK RESULTS ON HELD-OUT TEST WARDS:\n")
             f.write(f"  Metric                             | Path A (KDE)   | Path B (Neural U-Net)\n")
-            f.write("  " + "-" * 65 + "\n")
+            f.write("  " + "-" * 67 + "\n")
             f.write(f"  Mean Distance to Nearest Spot      | {avg_kde_dist:6.1f} units  | {avg_nn_dist:6.1f} units\n")
             f.write(f"  Top 5% Probability Cell Hit Rate   | {avg_kde_hit:6.1f}%       | {avg_nn_hit:6.1f}%\n")
+            f.write("  " + "-" * 67 + "\n")
+            f.write(f"  SENTRY DEWARD HIT RATES (1,000 Radius):\n")
+            f.write(f"  - Top-1 Sentry Placed (1 ward)     | {kde_hit_1:6.1f}%       | {nn_hit_1:6.1f}%\n")
+            f.write(f"  - Top-3 Sentries Placed (3 wards)  | {kde_hit_3:6.1f}%       | {nn_hit_3:6.1f}%\n")
+            f.write(f"  - Top-5 Sentries Placed (5 wards)  | {kde_hit_5:6.1f}%       | {nn_hit_5:6.1f}%\n")
             f.write("========================================================================\n")
 
         print(f"\n✓ Benchmark report saved to {report_path}!")
