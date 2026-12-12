@@ -1,0 +1,117 @@
+"""
+Unit tests for the territory model, unsupervised game state classifier, and dual ward predictors.
+"""
+
+import pytest
+import numpy as np
+import torch
+
+from territory_vision import DotaTerritoryModel
+from game_state_classifier import UnsupervisedGameStateClassifier
+from ward_predictor_kde import WardPredictorKDE
+from ward_predictor_nn import WardPredictorNN, WardPredictionUNet
+from ward_predictor_pipeline import WardPredictorPipeline
+
+
+def test_territory_model_negative_area():
+    tm = DotaTerritoryModel(grid_size=64)
+
+    # Test Radiant base buildings
+    alive_buildings = {
+        'fountain': (69.8, 74.1),
+        'npc_dota_goodguys_tower1_mid': (115.7, 117.0)
+    }
+    allied_vision = tm.compute_allied_vision(alive_buildings, active_wards=[])
+    enemy_negative = 1.0 - allied_vision
+
+    # Near Radiant fountain (cell 70, 74), allied vision should be near 1.0, enemy territory near 0.0
+    gx_f, gy_f = tm.cell_to_grid(69.8, 74.1)
+    assert allied_vision[gy_f, gx_f] > 0.90
+    assert enemy_negative[gy_f, gx_f] < 0.10
+
+    # In Dire base (cell 185, 180), allied vision should be 0.0, enemy territory should be 1.0
+    gx_d, gy_d = tm.cell_to_grid(185.0, 180.0)
+    assert allied_vision[gy_d, gx_d] < 0.05
+    assert enemy_negative[gy_d, gx_d] > 0.95
+
+    # Check complement equality
+    assert np.allclose(allied_vision + enemy_negative, 1.0, atol=1e-5)
+
+
+def test_unsupervised_state_classifier():
+    clf = UnsupervisedGameStateClassifier(n_clusters=4)
+
+    # Synthetic samples representing early, mid, ahead, behind
+    samples = np.array([
+        [0.05,  0.0, 1.0, 1.0,  0.0, 0.50, 0.2],  # Laning
+        [0.10,  0.1, 1.0, 1.0,  0.0, 0.50, 0.4],  # Laning
+        [0.35,  0.0, 0.8, 0.8,  0.0, 0.50, 0.6],  # Farming
+        [0.55,  1.2, 0.9, 0.3,  0.6, 0.75, 0.8],  # Ahead
+        [0.55, -1.2, 0.3, 0.9, -0.6, 0.25, 0.2],  # Behind
+    ], dtype=np.float32)
+
+    clf.fit(samples)
+    assert clf.centroids is not None
+    assert len(clf.centroids) == 4
+
+    # Test prediction
+    state_id, state_label = clf.predict(samples[0])
+    assert 0 <= state_id < 4
+    assert isinstance(state_label, str)
+
+
+def test_ward_predictor_kde():
+    predictor = WardPredictorKDE(grid_size=64)
+
+    # Add observations
+    predictor.add_ward_observation(team_id="101", state_id=2, x=110.0, y=170.0)
+    predictor.add_ward_observation(team_id="101", state_id=2, x=111.0, y=171.0)
+    predictor.add_ward_observation(team_id="102", state_id=2, x=160.0, y=90.0)
+
+    # Predict density
+    neg_terr = np.ones((64, 64), dtype=np.float32)
+    density = predictor.predict_density(enemy_team_id="101", state_id=2, enemy_negative_territory=neg_terr)
+
+    assert density.shape == (64, 64)
+    assert pytest.approx(np.sum(density), 0.001) == 1.0
+
+    # Hotspots
+    spots = predictor.find_top_spots(density, top_k=3)
+    assert len(spots) > 0
+    # Top spot should be near (110.5, 170.5)
+    top = spots[0]
+    assert abs(top['cell_x'] - 110.5) < 5.0
+    assert abs(top['cell_y'] - 170.5) < 5.0
+
+
+def test_ward_predictor_nn_training_and_inference():
+    predictor = WardPredictorNN(grid_size=64, device="cpu")
+
+    # Generate synthetic training samples
+    samples = []
+    for i in range(12):
+        s_map = np.random.rand(2, 64, 64).astype(np.float32)
+        metrics = np.random.rand(7).astype(np.float32)
+        samples.append({
+            'spatial_map': s_map,
+            'team_id': f"Team_{i % 3}",
+            'state_id': i % 4,
+            'metrics': metrics,
+            'target_x': 110.0 + (i % 2) * 5.0,
+            'target_y': 170.0 + (i % 2) * 5.0
+        })
+
+    loss = predictor.train_model(samples, epochs=3, lr=1e-3)
+    assert isinstance(loss, float)
+    assert loss > 0.0
+
+    # Test inference
+    test_map = np.ones((2, 64, 64), dtype=np.float32)
+    test_metrics = np.zeros(7, dtype=np.float32)
+    density = predictor.predict_density(test_map, enemy_team_id="Team_0", state_id=1, metrics=test_metrics)
+
+    assert density.shape == (64, 64)
+    assert pytest.approx(np.sum(density), 0.01) == 1.0
+
+    spots = predictor.find_top_spots(density, top_k=5)
+    assert len(spots) == 5

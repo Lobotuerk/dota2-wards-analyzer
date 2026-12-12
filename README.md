@@ -72,7 +72,26 @@ python player_analyzer.py --player 100971733 --matches 15
 
 ---
 
-### 3. Programmatic Python API
+### 3. Team-Specific Ward Prediction (`evaluate_predictors.py`)
+
+Train and benchmark both prediction paths across professional replays:
+```bash
+python evaluate_predictors.py --epochs 25
+```
+
+**Architecture:**
+- **Territory Model (`territory_vision.py`)**: Defines opposite team territory as the negative complement of allied vision ($1.0 - \text{allied\_vision}$) using alive towers, active wards, and base control.
+- **Unsupervised Game State Classifier (`game_state_classifier.py`)**: Clusters continuous match telemetry into tactical states (*Laning*, *Farming*, *Ahead/Aggressive*, *Behind/Defensive*) without manual labels.
+- **Path A (Statistical Parameterized KDE - `ward_predictor_kde.py`)**: Blends team-specific spatial priors with global state priors and filters with the live enemy territory mask.
+- **Path B (Deep Learning FiLM U-Net - `ward_predictor_nn.py`)**: A PyTorch Convolutional U-Net that modulates spatial map features with team and game state embeddings via Feature-wise Linear Modulation (FiLM).
+
+**Benchmark Outputs (saved in `results/predictor_evaluation/`):**
+- `match_<id>_prediction_comparison.png`: 3-panel visualization showing Allied Negative Territory vs. Path A (KDE) vs. Path B (Neural Network) alongside true enemy wards.
+- `benchmark_report.txt`: Quantitative accuracy metrics on held-out test wards.
+
+---
+
+### 4. Programmatic Python API
 
 ```python
 from opendota_api import OpenDotaAPI
