@@ -1,0 +1,352 @@
+[
+  {
+    "match_id": 9135950304,
+    "league_id": 20635,
+    "duration": 5080,
+    "total_obs": 77,
+    "radiant_team_id": 36,
+    "dire_team_id": 10331139,
+    "radiant_name": "Natus Vincere",
+    "dire_name": "DO KONCA"
+  },
+  {
+    "match_id": 9135754133,
+    "league_id": 20635,
+    "duration": 3027,
+    "total_obs": 48,
+    "radiant_team_id": 10331139,
+    "dire_team_id": 36,
+    "radiant_name": "DO KONCA",
+    "dire_name": "Natus Vincere"
+  },
+  {
+    "match_id": 9135527782,
+    "league_id": 20635,
+    "duration": 2558,
+    "total_obs": 41,
+    "radiant_team_id": 15,
+    "dire_team_id": 7119388,
+    "radiant_name": "LGD Gaming",
+    "dire_name": "Team Spirit"
+  },
+  {
+    "match_id": 9135350364,
+    "league_id": 20635,
+    "duration": 2007,
+    "total_obs": 31,
+    "radiant_team_id": 15,
+    "dire_team_id": 7119388,
+    "radiant_name": "LGD Gaming",
+    "dire_name": "Team Spirit"
+  },
+  {
+    "match_id": 9135075814,
+    "league_id": 20635,
+    "duration": 3751,
+    "total_obs": 56,
+    "radiant_team_id": 7119388,
+    "dire_team_id": 15,
+    "radiant_name": "Team Spirit",
+    "dire_name": "LGD Gaming"
+  },
+  {
+    "match_id": 9134784614,
+    "league_id": 20635,
+    "duration": 2987,
+    "total_obs": 47,
+    "radiant_team_id": 8261500,
+    "dire_team_id": 10331139,
+    "radiant_name": "Xtreme Gaming",
+    "dire_name": "DO KONCA"
+  },
+  {
+    "match_id": 9134593509,
+    "league_id": 20635,
+    "duration": 3942,
+    "total_obs": 60,
+    "radiant_team_id": 10331139,
+    "dire_team_id": 8261500,
+    "radiant_name": "DO KONCA",
+    "dire_name": "Xtreme Gaming"
+  },
+  {
+    "match_id": 9133506103,
+    "league_id": 20635,
+    "duration": 1531,
+    "total_obs": 23,
+    "radiant_team_id": 36,
+    "dire_team_id": 2163,
+    "radiant_name": "Natus Vincere",
+    "dire_name": "Team Liquid"
+  },
+  {
+    "match_id": 9133148857,
+    "league_id": 20635,
+    "duration": 2145,
+    "total_obs": 34,
+    "radiant_team_id": 36,
+    "dire_team_id": 2163,
+    "radiant_name": "Natus Vincere",
+    "dire_name": "Team Liquid"
+  },
+  {
+    "match_id": 9132708155,
+    "league_id": 20635,
+    "duration": 2890,
+    "total_obs": 45,
+    "radiant_team_id": 9823272,
+    "dire_team_id": 10182357,
+    "radiant_name": "Team Yandex",
+    "dire_name": "1win"
+  },
+  {
+    "match_id": 9132553079,
+    "league_id": 20635,
+    "duration": 1864,
+    "total_obs": 28,
+    "radiant_team_id": 9823272,
+    "dire_team_id": 10182357,
+    "radiant_name": "Team Yandex",
+    "dire_name": "1win"
+  },
+  {
+    "match_id": 9132217349,
+    "league_id": 20635,
+    "duration": 2476,
+    "total_obs": 39,
+    "radiant_team_id": 15,
+    "dire_team_id": 2163,
+    "radiant_name": "LGD Gaming",
+    "dire_name": "Team Liquid"
+  },
+  {
+    "match_id": 9132046920,
+    "league_id": 20635,
+    "duration": 2778,
+    "total_obs": 44,
+    "radiant_team_id": 15,
+    "dire_team_id": 2163,
+    "radiant_name": "LGD Gaming",
+    "dire_name": "Team Liquid"
+  },
+  {
+    "match_id": 9130856547,
+    "league_id": 20635,
+    "duration": 4072,
+    "total_obs": 60,
+    "radiant_team_id": 7119388,
+    "dire_team_id": 36,
+    "radiant_name": "Team Spirit",
+    "dire_name": "Natus Vincere"
+  },
+  {
+    "match_id": 9130729806,
+    "league_id": 20635,
+    "duration": 2445,
+    "total_obs": 39,
+    "radiant_team_id": 36,
+    "dire_team_id": 7119388,
+    "radiant_name": "Natus Vincere",
+    "dire_name": "Team Spirit"
+  },
+  {
+    "match_id": 9130452857,
+    "league_id": 20635,
+    "duration": 2124,
+    "total_obs": 32,
+    "radiant_team_id": 9823272,
+    "dire_team_id": 10331139,
+    "radiant_name": "Team Yandex",
+    "dire_name": "DO KONCA"
+  },
+  {
+    "match_id": 9130280389,
+    "league_id": 20635,
+    "duration": 2827,
+    "total_obs": 43,
+    "radiant_team_id": 10331139,
+    "dire_team_id": 9823272,
+    "radiant_name": "DO KONCA",
+    "dire_name": "Team Yandex"
+  },
+  {
+    "match_id": 9129991147,
+    "league_id": 20635,
+    "duration": 1735,
+    "total_obs": 27,
+    "radiant_team_id": 8261500,
+    "dire_team_id": 10182357,
+    "radiant_name": "Xtreme Gaming",
+    "dire_name": "1win"
+  },
+  {
+    "match_id": 9129898322,
+    "league_id": 20635,
+    "duration": 1802,
+    "total_obs": 28,
+    "radiant_team_id": 8261500,
+    "dire_team_id": 10182357,
+    "radiant_name": "Xtreme Gaming",
+    "dire_name": "1win"
+  },
+  {
+    "match_id": 9126966936,
+    "league_id": 20635,
+    "duration": 1782,
+    "total_obs": 30,
+    "radiant_team_id": 9824702,
+    "dire_team_id": 15,
+    "radiant_name": "PARIVISION",
+    "dire_name": "LGD Gaming"
+  },
+  {
+    "match_id": 9126907278,
+    "league_id": 20635,
+    "duration": 4726,
+    "total_obs": 74,
+    "radiant_team_id": 8261500,
+    "dire_team_id": 10282069,
+    "radiant_name": "Xtreme Gaming",
+    "dire_name": "CyberHero"
+  },
+  {
+    "match_id": 9126859663,
+    "league_id": 20635,
+    "duration": 2620,
+    "total_obs": 39,
+    "radiant_team_id": 10291652,
+    "dire_team_id": 10149530,
+    "radiant_name": "LEGION",
+    "dire_name": "HULIGANI"
+  },
+  {
+    "match_id": 9126852358,
+    "league_id": 20635,
+    "duration": 2154,
+    "total_obs": 35,
+    "radiant_team_id": 10251974,
+    "dire_team_id": 10331884,
+    "radiant_name": "Inner Circle x Insanity",
+    "dire_name": "Froglings"
+  },
+  {
+    "match_id": 9126840691,
+    "league_id": 20635,
+    "duration": 1950,
+    "total_obs": 31,
+    "radiant_team_id": 9824702,
+    "dire_team_id": 15,
+    "radiant_name": "PARIVISION",
+    "dire_name": "LGD Gaming"
+  },
+  {
+    "match_id": 9126752307,
+    "league_id": 20635,
+    "duration": 2506,
+    "total_obs": 39,
+    "radiant_team_id": 8261500,
+    "dire_team_id": 10282069,
+    "radiant_name": "Xtreme Gaming",
+    "dire_name": "CyberHero"
+  },
+  {
+    "match_id": 9126737362,
+    "league_id": 20635,
+    "duration": 1358,
+    "total_obs": 20,
+    "radiant_team_id": 10331884,
+    "dire_team_id": 10251974,
+    "radiant_name": "Froglings",
+    "dire_name": "Inner Circle x Insanity"
+  },
+  {
+    "match_id": 9126695790,
+    "league_id": 20635,
+    "duration": 2071,
+    "total_obs": 31,
+    "radiant_team_id": 15,
+    "dire_team_id": 9824702,
+    "radiant_name": "LGD Gaming",
+    "dire_name": "PARIVISION"
+  },
+  {
+    "match_id": 9110755125,
+    "league_id": 20208,
+    "duration": 3294,
+    "total_obs": 51,
+    "radiant_team_id": 9823272,
+    "dire_team_id": 2163,
+    "radiant_name": "Team Yandex",
+    "dire_name": "Team Liquid"
+  },
+  {
+    "match_id": 9110595705,
+    "league_id": 20208,
+    "duration": 1704,
+    "total_obs": 27,
+    "radiant_team_id": 9823272,
+    "dire_team_id": 10182357,
+    "radiant_name": "Team Yandex",
+    "dire_name": "1win"
+  },
+  {
+    "match_id": 9110425693,
+    "league_id": 20208,
+    "duration": 4745,
+    "total_obs": 71,
+    "radiant_team_id": 9823272,
+    "dire_team_id": 10182357,
+    "radiant_name": "Team Yandex",
+    "dire_name": "1win"
+  },
+  {
+    "match_id": 9110288553,
+    "league_id": 20208,
+    "duration": 2943,
+    "total_obs": 45,
+    "radiant_team_id": 10182357,
+    "dire_team_id": 9823272,
+    "radiant_name": "1win",
+    "dire_name": "Team Yandex"
+  },
+  {
+    "match_id": 9109229252,
+    "league_id": 20208,
+    "duration": 2160,
+    "total_obs": 34,
+    "radiant_team_id": 10182357,
+    "dire_team_id": 9824702,
+    "radiant_name": "1win",
+    "dire_name": "PARIVISION"
+  },
+  {
+    "match_id": 9109105100,
+    "league_id": 20208,
+    "duration": 2378,
+    "total_obs": 38,
+    "radiant_team_id": 10182357,
+    "dire_team_id": 9824702,
+    "radiant_name": "1win",
+    "dire_name": "PARIVISION"
+  },
+  {
+    "match_id": 9108943260,
+    "league_id": 20208,
+    "duration": 3276,
+    "total_obs": 49,
+    "radiant_team_id": 9823272,
+    "dire_team_id": 2163,
+    "radiant_name": "Team Yandex",
+    "dire_name": "Team Liquid"
+  },
+  {
+    "match_id": 9108830554,
+    "league_id": 20208,
+    "duration": 3155,
+    "total_obs": 46,
+    "radiant_team_id": 2163,
+    "dire_team_id": 9823272,
+    "radiant_name": "Team Liquid",
+    "dire_name": "Team Yandex"
+  }
+]
