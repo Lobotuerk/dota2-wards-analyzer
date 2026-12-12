@@ -60,6 +60,73 @@ def test_unsupervised_state_classifier():
     assert isinstance(state_label, str)
 
 
+def test_extract_features_from_live_gsi():
+    mock_gsi_payload = {
+        'map': {
+            'clock_time': 1200,
+            'radiant_score': 18,
+            'dire_score': 10,
+            'daytime': False
+        },
+        'player': {
+            'team_name': 'radiant'
+        },
+        'buildings': {
+            'radiant': {
+                'dota_goodguys_tower1_top': {'health': 1800},
+                'dota_goodguys_tower1_mid': {'health': 1800},
+                'dota_goodguys_tower1_bot': {'health': 0},
+                'dota_goodguys_tower2_top': {'health': 2000},
+                'dota_goodguys_tower2_mid': {'health': 2000},
+                'dota_goodguys_tower2_bot': {'health': 2000},
+                'dota_goodguys_tower3_top': {'health': 2000},
+                'dota_goodguys_tower3_mid': {'health': 2000},
+                'dota_goodguys_tower3_bot': {'health': 2000},
+                'dota_goodguys_tower4_top': {'health': 2100},
+                'dota_goodguys_tower4_bot': {'health': 2100}
+            },
+            'dire': {
+                'dota_badguys_tower1_top': {'health': 0},
+                'dota_badguys_tower1_mid': {'health': 0},
+                'dota_badguys_tower1_bot': {'health': 0},
+                'dota_badguys_tower2_top': {'health': 0},
+                'dota_badguys_tower2_mid': {'health': 2000},
+                'dota_badguys_tower2_bot': {'health': 2000},
+                'dota_badguys_tower3_top': {'health': 2000},
+                'dota_badguys_tower3_mid': {'health': 2000},
+                'dota_badguys_tower3_bot': {'health': 2000},
+                'dota_badguys_tower4_top': {'health': 2100},
+                'dota_badguys_tower4_bot': {'health': 2100}
+            }
+        },
+        'minimap': {
+            'e_1': {'unitname': 'npc_dota_observer_wards', 'team': 2, 'xpos': 1100, 'ypos': -200}
+        }
+    }
+
+    feat = UnsupervisedGameStateClassifier.extract_features_from_gsi(
+        mock_gsi_payload,
+        allied_territory_pct=0.68,
+        active_allied_wards=1
+    )
+
+    assert feat.shape == (7,)
+    # Time: 1200 / 3600 = 0.333
+    assert pytest.approx(feat[0], 0.01) == 0.333
+    # Kill diff: (18 - 10) / 15.0 = 8 / 15 = 0.533
+    assert pytest.approx(feat[1], 0.01) == 0.533
+    # Radiant alive towers: 10 / 11 = 0.909
+    assert pytest.approx(feat[2], 0.01) == 0.909
+    # Dire alive towers: 7 / 11 = 0.636
+    assert pytest.approx(feat[3], 0.01) == 0.636
+    # Tower diff: (10 - 7) / 11 = 3 / 11 = 0.273
+    assert pytest.approx(feat[4], 0.01) == 0.273
+    # Territory: 0.68
+    assert pytest.approx(feat[5], 0.01) == 0.68
+    # Active wards: 1 / 5 = 0.2
+    assert pytest.approx(feat[6], 0.01) == 0.2
+
+
 def test_ward_predictor_kde():
     predictor = WardPredictorKDE(grid_size=64)
 

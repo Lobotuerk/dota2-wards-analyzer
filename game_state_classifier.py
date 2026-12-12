@@ -1,6 +1,7 @@
 """
 Unsupervised game state classifier for Dota 2.
 Clusters in-game telemetry into tactical states (Laning, Farming, Ahead/Aggressive, Behind/Defensive).
+Strictly uses only GSI-compliant data observable from a live player perspective.
 """
 
 import os
@@ -12,14 +13,15 @@ import numpy as np
 class UnsupervisedGameStateClassifier:
     """
     Discovers and classifies discrete macro game states in an unsupervised manner
-    using feature clustering over time-series match telemetry.
+    using strictly GSI-compliant telemetry observable by a live game client.
+    Does NOT rely on omniscient/replay-only metrics (e.g. enemy net worth advantage).
     """
 
     STATE_NAMES_FALLBACK = {
         0: "Laning Phase",
         1: "Farming / Map Split",
-        2: "Ahead (Aggressive)",
-        3: "Behind (Defensive)"
+        2: "Ahead (Aggressive Push)",
+        3: "Behind (Defensive Turtle)"
     }
 
     def __init__(self, n_clusters: int = 4, random_state: int = 42):
@@ -43,33 +45,42 @@ class UnsupervisedGameStateClassifier:
                          allied_territory_pct: float = 0.5,
                          active_allied_wards: int = 2) -> np.ndarray:
         """
-        Extract an 7-dimensional normalized feature vector at a specific match moment.
+        Extract a 7-dimensional normalized feature vector strictly using GSI-observable data.
 
-        Features:
-        0: Time progress (0.0 to 1.0)
-        1: Net worth advantage relative to enemy (-2.0 to 2.0)
-        2: Allied towers alive ratio (0.0 to 1.0)
-        3: Enemy towers alive ratio (0.0 to 1.0)
-        4: Tower difference (-1.0 to 1.0)
-        5: Allied territory control fraction (0.0 to 1.0)
-        6: Active allied observer wards (0.0 to 1.0)
+        All features correspond to data points sent by Dota 2 GSI ('map', 'buildings', 'minimap'):
+        0: Time progress (clock_time / 3600.0) -> from GSI 'map.clock_time'
+        1: Kill score differential ((allied_kills - enemy_kills) / 15.0) -> from GSI 'map.radiant_score' & 'map.dire_score'
+        2: Allied towers alive ratio (allied_towers / 11.0) -> from GSI 'buildings'
+        3: Enemy towers alive ratio (enemy_towers / 11.0) -> from GSI 'buildings'
+        4: Tower difference ((allied - enemy) / 11.0) -> from GSI 'buildings'
+        5: Allied territory control fraction (from territory model using allied towers & wards)
+        6: Active allied observer wards (from GSI 'minimap')
         """
         is_rad = allied_team == 'radiant'
 
-        # 1. Time progress
+        # 1. Clock time progress (GSI: map.clock_time)
         t_norm = min(1.0, max(0.0, time_seconds / 3600.0))
 
-        # 2. Net worth advantage at this minute
-        gold_adv = match_data.get('radiant_gold_adv', [])
-        minute = max(0, int(time_seconds // 60))
-        rad_lead = 0
-        if gold_adv:
-            rad_lead = gold_adv[minute] if minute < len(gold_adv) else gold_adv[-1]
+        # 2. Kill score differential (GSI: map.radiant_score - map.dire_score)
+        # In replay training data, compute from players' kills_log up to time_seconds
+        rad_kills = 0
+        dire_kills = 0
+        for p in match_data.get('players', []):
+            p_kills = sum(1 for k in p.get('kills_log', []) if k.get('time', 99999) <= time_seconds)
+            is_p_rad = p.get('isRadiant')
+            if is_p_rad is None:
+                is_p_rad = (p.get('player_slot', 0) & 128) == 0
+            if is_p_rad:
+                rad_kills += p_kills
+            else:
+                dire_kills += p_kills
 
-        allied_lead = rad_lead if is_rad else -rad_lead
-        lead_norm = np.clip(allied_lead / 10000.0, -2.0, 2.0)
+        allied_kills = rad_kills if is_rad else dire_kills
+        enemy_kills = dire_kills if is_rad else rad_kills
+        kill_diff = allied_kills - enemy_kills
+        kill_diff_norm = np.clip(kill_diff / 15.0, -2.0, 2.0)
 
-        # 3. Towers alive
+        # 3. Towers alive (GSI: buildings.radiant and buildings.dire health > 0)
         rad_dead = 0
         dire_dead = 0
         for obj in match_data.get('objectives', []):
@@ -87,13 +98,66 @@ class UnsupervisedGameStateClassifier:
         enemy_t_norm = enemy_towers / 11.0
         diff_t_norm = (allied_towers - enemy_towers) / 11.0
 
-        # 4. Territory & wards
+        # 4. Territory & active wards (computed from GSI-visible buildings + minimap allied wards)
         terr_norm = np.clip(allied_territory_pct, 0.0, 1.0)
         wards_norm = np.clip(active_allied_wards / 5.0, 0.0, 1.0)
 
         return np.array([
             t_norm,
-            lead_norm,
+            kill_diff_norm,
+            allied_t_norm,
+            enemy_t_norm,
+            diff_t_norm,
+            terr_norm,
+            wards_norm
+        ], dtype=np.float32)
+
+    @classmethod
+    def extract_features_from_gsi(cls, gsi_payload: Dict,
+                                  allied_territory_pct: float = 0.5,
+                                  active_allied_wards: int = 2) -> np.ndarray:
+        """
+        Extract the 7D normalized feature vector directly from a live Dota 2 GSI JSON payload.
+        Strictly uses only live GSI-exposed data (map, player, buildings, minimap).
+        """
+        map_info = gsi_payload.get('map', {})
+        clock_time = map_info.get('clock_time', 0)
+        t_norm = min(1.0, max(0.0, clock_time / 3600.0))
+
+        allied_team = gsi_payload.get('player', {}).get('team_name', 'radiant').lower()
+        is_rad = allied_team == 'radiant'
+
+        rad_score = map_info.get('radiant_score', 0)
+        dire_score = map_info.get('dire_score', 0)
+        kill_diff = (rad_score - dire_score) if is_rad else (dire_score - rad_score)
+        kill_diff_norm = np.clip(kill_diff / 15.0, -2.0, 2.0)
+
+        # Count alive towers from GSI buildings block (health > 0)
+        buildings = gsi_payload.get('buildings', {})
+        rad_buildings = buildings.get('radiant', {})
+        dire_buildings = buildings.get('dire', {})
+
+        rad_towers = sum(1 for k, v in rad_buildings.items() if 'tower' in k and v.get('health', 0) > 0)
+        dire_towers = sum(1 for k, v in dire_buildings.items() if 'tower' in k and v.get('health', 0) > 0)
+
+        # Default fallback if buildings block not active
+        if not rad_buildings and not dire_buildings:
+            rad_towers = 11
+            dire_towers = 11
+
+        allied_t = rad_towers if is_rad else dire_towers
+        enemy_t = dire_towers if is_rad else rad_towers
+
+        allied_t_norm = allied_t / 11.0
+        enemy_t_norm = enemy_t / 11.0
+        diff_t_norm = (allied_t - enemy_t) / 11.0
+
+        terr_norm = np.clip(allied_territory_pct, 0.0, 1.0)
+        wards_norm = np.clip(active_allied_wards / 5.0, 0.0, 1.0)
+
+        return np.array([
+            t_norm,
+            kill_diff_norm,
             allied_t_norm,
             enemy_t_norm,
             diff_t_norm,
@@ -106,8 +170,8 @@ class UnsupervisedGameStateClassifier:
         Fit unsupervised clusters using K-Means clustering.
         """
         if len(features) < self.n_clusters:
-            # Not enough samples to cluster, initialize default heuristic centroids
             self.centroids = self._heuristic_centroids()
+            self._assign_semantic_labels()
             return self
 
         # Standardize features
@@ -143,7 +207,7 @@ class UnsupervisedGameStateClassifier:
 
     def _assign_semantic_labels(self):
         """
-        Automatically label each discovered cluster based on its centroid properties.
+        Automatically label each discovered cluster based on GSI-observable properties.
         """
         if self.centroids is None:
             return
@@ -151,16 +215,14 @@ class UnsupervisedGameStateClassifier:
         for k in range(self.n_clusters):
             c = self.centroids[k]
             time_norm = c[0]
-            lead = c[1]
+            kill_diff = c[1]
+            tower_diff = c[4]
 
-            if time_norm < 0.25:
-                # Early game, <15 min
+            if time_norm < 0.25 and abs(tower_diff) < 0.2:
                 label = "Laning Phase"
-            elif lead > 0.35:
-                # Significant lead
+            elif tower_diff > 0.18 or kill_diff > 0.4:
                 label = "Ahead (Aggressive Push)"
-            elif lead < -0.35:
-                # Significant deficit
+            elif tower_diff < -0.18 or kill_diff < -0.4:
                 label = "Behind (Defensive Turtle)"
             else:
                 label = "Even (Farming / Map Split)"
@@ -184,12 +246,12 @@ class UnsupervisedGameStateClassifier:
         return state_id, self.state_labels.get(state_id, f"State {state_id}")
 
     def _heuristic_centroids(self) -> np.ndarray:
-        """Default fallback centroids representing standard MOBA phases."""
+        """Default fallback centroids representing standard MOBA phases using GSI-compliant features."""
         return np.array([
             [0.10,  0.0, 1.0, 1.0,  0.0, 0.50, 0.4],  # Laning
-            [0.35,  0.0, 0.8, 0.8,  0.0, 0.50, 0.5],  # Farming
-            [0.55,  0.8, 0.9, 0.5,  0.4, 0.70, 0.6],  # Ahead / Aggressive
-            [0.55, -0.8, 0.5, 0.9, -0.4, 0.30, 0.3],  # Behind / Defensive
+            [0.35,  0.0, 0.8, 0.8,  0.0, 0.50, 0.5],  # Farming / Map Split
+            [0.55,  0.8, 0.9, 0.5,  0.4, 0.70, 0.6],  # Ahead / Aggressive (positive kill diff & tower diff)
+            [0.55, -0.8, 0.5, 0.9, -0.4, 0.30, 0.3],  # Behind / Defensive (negative kill diff & tower diff)
         ], dtype=np.float32)
 
     def save(self, filepath: str):
