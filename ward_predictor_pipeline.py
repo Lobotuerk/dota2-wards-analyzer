@@ -1,6 +1,7 @@
 """
 Unified end-to-end pipeline for team-specific ward prediction.
 Integrates Territory Negative Masks -> Unsupervised State Classification -> Path A (KDE) & Path B (Neural Network).
+Supports Unsupervised Team Tactical Profiling and single-channel non-redundant spatial maps.
 """
 
 from typing import Dict, List, Tuple, Optional
@@ -15,6 +16,7 @@ import matplotlib.pyplot as plt
 from territory_vision import DotaTerritoryModel
 from game_state_classifier import UnsupervisedGameStateClassifier
 from neural_state_encoder import NeuralGameStateEncoder
+from team_profiler import TeamStyleProfiler
 from ward_predictor_kde import WardPredictorKDE
 from ward_predictor_nn import WardPredictorNN
 from map_visualizer import DotaMapVisualizer
@@ -25,15 +27,19 @@ class WardPredictorPipeline:
     """
     End-to-end orchestrator for training and predicting enemy ward locations.
     Evaluates both Path A (Statistical KDE) and Path B (Deep Learning Neural U-Net).
-    Supports both Neural Autoencoder State Representation and Unsupervised K-Means clustering.
+    Supports Unsupervised Team Profiling and non-redundant 1-channel spatial representations.
     """
 
     def __init__(self, grid_size: int = 64, n_states: int = 6,
+                 in_channels: int = 1,
                  state_encoder_type: str = "neural",
+                 use_team_profiles: bool = True,
                  map_image_path: str = "map.png"):
         self.grid_size = grid_size
         self.n_states = n_states
+        self.in_channels = in_channels
         self.state_encoder_type = state_encoder_type
+        self.use_team_profiles = use_team_profiles
         self.territory_model = DotaTerritoryModel(grid_size=grid_size)
 
         if state_encoder_type == "neural":
@@ -43,17 +49,19 @@ class WardPredictorPipeline:
             self.neural_encoder = None
             self.state_classifier = UnsupervisedGameStateClassifier(n_clusters=n_states)
 
+        self.team_profiler = TeamStyleProfiler(n_archetypes=4) if use_team_profiles else None
         self.predictor_kde = WardPredictorKDE(grid_size=grid_size, territory_model=self.territory_model)
-        self.predictor_nn = WardPredictorNN(grid_size=grid_size, territory_model=self.territory_model)
+        self.predictor_nn = WardPredictorNN(
+            grid_size=grid_size,
+            in_channels=in_channels,
+            territory_model=self.territory_model
+        )
         self.visualizer = DotaMapVisualizer(map_image_path=map_image_path, bound_mode="expanded")
         self.api = OpenDotaAPI()
 
     def build_dataset_from_matches(self, match_data_list: List[Dict]) -> Tuple[List[Dict], np.ndarray]:
         """
-        Extract spatial snapshots, territory masks, and feature vectors from a collection of matches.
-
-        Returns:
-            Tuple of (samples_list, features_array_for_clustering).
+        Extract spatial snapshots, territory masks, and feature vectors from matches.
         """
         samples = []
         features_list = []
@@ -63,7 +71,6 @@ class WardPredictorPipeline:
             wards = self.api.extract_ward_data(match_data)
             obs_wards = [w for w in wards if w.get('type') == 'observer' and w.get('x') is not None and w.get('y') is not None]
 
-            # Team IDs
             rad_id = str(match_data.get('radiant_team_id') or 'Radiant')
             dire_id = str(match_data.get('dire_team_id') or 'Dire')
 
@@ -85,11 +92,10 @@ class WardPredictorPipeline:
                 allied_vis = masks['allied_vision']
                 enemy_neg = masks['enemy_negative_territory']
 
-                # Fraction of map controlled by allied team
                 terr_pct = float(np.mean(allied_vis > 0.3))
                 active_allied_count = len(self.territory_model.get_active_wards(wards, t, allied_side))
 
-                # 2. Extract feature vector for unsupervised state clustering
+                # 2. Extract feature vector
                 feat = UnsupervisedGameStateClassifier.extract_features(
                     match_data=match_data,
                     time_seconds=t,
@@ -99,8 +105,11 @@ class WardPredictorPipeline:
                 )
                 features_list.append(feat)
 
-                # Stack 2-channel spatial map (Channel 0: Allied vision, Channel 1: Enemy negative territory)
-                spatial_map = np.stack([allied_vis, enemy_neg], axis=0)
+                # Spatial map: 1 channel (enemy negative territory) or 2 channels (allied + enemy)
+                if self.in_channels == 1:
+                    spatial_map = enemy_neg[np.newaxis, :, :]
+                else:
+                    spatial_map = np.stack([allied_vis, enemy_neg], axis=0)
 
                 samples.append({
                     'match_id': mid,
@@ -120,20 +129,23 @@ class WardPredictorPipeline:
 
     def train(self, match_data_list: List[Dict], nn_epochs: int = 25) -> Dict:
         """
-        Train the entire pipeline on historical matches:
-        1. Train neural state encoder or fit K-Means clustering
-        2. Assign discrete state IDs and latent vectors to each sample
-        3. Train Path A (KDE)
-        4. Train Path B (Neural U-Net with FiLM)
-
-        Returns:
-            Dictionary of training summary statistics.
+        Train the entire pipeline on historical matches.
         """
         print(f"Extracting snapshots across {len(match_data_list)} matches...")
         samples, features = self.build_dataset_from_matches(match_data_list)
         print(f"Extracted {len(samples)} valid ward placement snapshots.")
 
-        # 1. Train or Fit State Model
+        # 1. Unsupervised Team Profiling
+        if self.use_team_profiles and self.team_profiler:
+            print("Extracting unsupervised team tactical style profiles...")
+            self.team_profiler.fit_team_profiles(match_data_list, self.api)
+            for s in samples:
+                s['team_profile'] = self.team_profiler.get_team_profile(s['enemy_team_id'])
+        else:
+            for s in samples:
+                s['team_profile'] = None
+
+        # 2. Unsupervised State Representation
         if self.state_encoder_type == "neural":
             print(f"Training Neural Game State Autoencoder ({self.n_states} learned states)...")
             self.neural_encoder.train_encoder(features, epochs=35)
@@ -153,7 +165,7 @@ class WardPredictorPipeline:
                 s['latent_state'] = None
             discovered_labels = self.state_classifier.state_labels
 
-        # 2. Train Path A: Parameterized KDE
+        # 3. Train Path A: Parameterized KDE
         print("Training Path A: Parameterized 2D KDE...")
         kde_samples = [
             {'team_id': s['enemy_team_id'], 'state_id': s['state_id'], 'x': s['target_x'], 'y': s['target_y']}
@@ -161,8 +173,8 @@ class WardPredictorPipeline:
         ]
         self.predictor_kde.train_from_matches(kde_samples)
 
-        # 3. Train Path B: PyTorch Neural Spatial Model
-        print(f"Training Path B: Deep Learning FiLM U-Net ({nn_epochs} epochs)...")
+        # 4. Train Path B: PyTorch Neural Spatial Model
+        print(f"Training Path B: Deep Learning FiLM U-Net ({nn_epochs} epochs, in_channels={self.in_channels})...")
         nn_samples = [
             {
                 'spatial_map': s['spatial_map'],
@@ -170,6 +182,7 @@ class WardPredictorPipeline:
                 'state_id': s['state_id'],
                 'metrics': s['metrics'],
                 'latent_state': s.get('latent_state'),
+                'team_profile': s.get('team_profile'),
                 'target_x': s['target_x'],
                 'target_y': s['target_y']
             }
@@ -190,7 +203,6 @@ class WardPredictorPipeline:
                 enemy_team_id: Optional[str] = None) -> Dict:
         """
         Run inference on a live game snapshot to predict enemy ward locations.
-        Generates predictions for both Path A and Path B.
         """
         enemy_side = 'dire' if allied_team == 'radiant' else 'radiant'
         if enemy_team_id is None:
@@ -226,7 +238,15 @@ class WardPredictorPipeline:
             state_id, state_label = self.state_classifier.predict(metrics)
             latent_state = None
 
-        # 3. Path A: Statistical Parameterized KDE
+        # 3. Extract team tactical profile
+        if self.use_team_profiles and self.team_profiler:
+            team_profile = self.team_profiler.get_team_profile(enemy_team_id)
+            arch_id, arch_label = self.team_profiler.get_team_archetype(enemy_team_id)
+        else:
+            team_profile = None
+            arch_label = "Standard Team"
+
+        # 4. Path A: Statistical Parameterized KDE
         density_kde = self.predictor_kde.predict_density(
             enemy_team_id=enemy_team_id,
             state_id=state_id,
@@ -234,14 +254,15 @@ class WardPredictorPipeline:
         )
         spots_kde = self.predictor_kde.find_top_spots(density_kde, top_k=5)
 
-        # 4. Path B: Deep Learning FiLM U-Net
-        spatial_map = np.stack([allied_vis, enemy_neg], axis=0)
+        # 5. Path B: Deep Learning FiLM U-Net
+        spatial_map = enemy_neg[np.newaxis, :, :] if self.in_channels == 1 else np.stack([allied_vis, enemy_neg], axis=0)
         density_nn = self.predictor_nn.predict_density(
             spatial_map=spatial_map,
             enemy_team_id=enemy_team_id,
             state_id=state_id,
             metrics=metrics,
-            latent_state=latent_state
+            latent_state=latent_state,
+            team_profile=team_profile
         )
         spots_nn = self.predictor_nn.find_top_spots(density_nn, top_k=5)
 
@@ -250,9 +271,11 @@ class WardPredictorPipeline:
             'allied_team': allied_team,
             'enemy_team_id': enemy_team_id,
             'enemy_side': enemy_side,
+            'enemy_archetype': arch_label,
             'state_id': state_id,
             'state_label': state_label,
             'latent_state': latent_state,
+            'team_profile': team_profile,
             'allied_vision': allied_vis,
             'enemy_negative_territory': enemy_neg,
             'path_a_kde': {
@@ -269,27 +292,27 @@ class WardPredictorPipeline:
                                         actual_enemy_wards: Optional[List[Dict]] = None,
                                         save_path: Optional[str] = None) -> plt.Figure:
         """
-        Render a 3-panel side-by-side diagnostic image:
-        Panel 1: Allied Vision & Opposite Team Negative Area
-        Panel 2: Path A (Parameterized 2D KDE) Density & Top Spots
-        Panel 3: Path B (Neural FiLM U-Net) Density & Top Spots
+        Render a 3-panel side-by-side diagnostic image.
         """
         fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(24, 8), dpi=150)
 
         t_sec = prediction_result['time_seconds']
         state_lbl = prediction_result['state_label']
         enemy_team = prediction_result['enemy_team_id']
+        enemy_arch = prediction_result.get('enemy_archetype', 'Standard')
         allied_team = prediction_result['allied_team'].title()
 
-        title_super = f"Enemy Ward Predictor - {allied_team} Perspective at {t_sec//60}:{t_sec%60:02d}\nInferred State: [{state_lbl}] | Opponent Team: {enemy_team}"
-        fig.suptitle(title_super, fontsize=16, fontweight='bold', y=0.98)
+        title_super = (
+            f"Enemy Ward Predictor - {allied_team} Perspective at {t_sec//60}:{t_sec%60:02d}\n"
+            f"Inferred State: [{state_lbl}] | Opponent Team: {enemy_team} ({enemy_arch})"
+        )
+        fig.suptitle(title_super, fontsize=15, fontweight='bold', y=0.98)
 
         # --- Panel 1: Negative Area & Territory ---
         if self.visualizer.map_image:
             ax1.imshow(self.visualizer.map_image, extent=[0, 1, 0, 1], aspect='equal')
-        # Display negative territory (red/purple heat = enemy territory / fog of war)
-        im1 = ax1.imshow(prediction_result['enemy_negative_territory'], cmap='magma',
-                         extent=[0, 1, 0, 1], origin='lower', alpha=0.55)
+        ax1.imshow(prediction_result['enemy_negative_territory'], cmap='magma',
+                   extent=[0, 1, 0, 1], origin='lower', alpha=0.55)
         ax1.set_title("Opposite Team Negative Territory Area\n(Inverted Allied Vision Mask)", fontsize=12, fontweight='bold')
         ax1.set_xticks([]); ax1.set_yticks([])
 
@@ -299,12 +322,10 @@ class WardPredictorPipeline:
         # --- Panel 2: Path A (Statistical KDE) ---
         if self.visualizer.map_image:
             ax2.imshow(self.visualizer.map_image, extent=[0, 1, 0, 1], aspect='equal')
-        im2 = ax2.imshow(prediction_result['path_a_kde']['density'], cmap='plasma',
-                         extent=[0, 1, 0, 1], origin='lower', alpha=0.6)
-        # Highlight top predicted spots with Sentry True Sight circles
+        ax2.imshow(prediction_result['path_a_kde']['density'], cmap='plasma',
+                   extent=[0, 1, 0, 1], origin='lower', alpha=0.6)
         for i, s in enumerate(prediction_result['path_a_kde']['top_spots'], 1):
             nx, ny = self.visualizer.normalize_coordinates(s['cell_x'], s['cell_y'])
-            # Sentry True Sight aura (1000 units)
             circle = plt.Circle((nx, ny), radius=sentry_radius_norm, color='#10b981',
                                 fill=True, alpha=0.12, linestyle='--', linewidth=1.2, zorder=4)
             border = plt.Circle((nx, ny), radius=sentry_radius_norm, color='#10b981',
@@ -319,8 +340,8 @@ class WardPredictorPipeline:
         # --- Panel 3: Path B (Neural Network) ---
         if self.visualizer.map_image:
             ax3.imshow(self.visualizer.map_image, extent=[0, 1, 0, 1], aspect='equal')
-        im3 = ax3.imshow(prediction_result['path_b_nn']['density'], cmap='plasma',
-                         extent=[0, 1, 0, 1], origin='lower', alpha=0.6)
+        ax3.imshow(prediction_result['path_b_nn']['density'], cmap='plasma',
+                   extent=[0, 1, 0, 1], origin='lower', alpha=0.6)
         for i, s in enumerate(prediction_result['path_b_nn']['top_spots'], 1):
             nx, ny = self.visualizer.normalize_coordinates(s['cell_x'], s['cell_y'])
             circle = plt.Circle((nx, ny), radius=sentry_radius_norm, color='#6366f1',
@@ -331,7 +352,7 @@ class WardPredictorPipeline:
             ax3.add_patch(border)
             ax3.scatter(nx, ny, s=180, c='#6366f1', edgecolors='#ffffff', linewidth=2.0, zorder=5)
             ax3.text(nx, ny, f"#{i}", color='#ffffff', fontsize=8, fontweight='bold', ha='center', va='center', zorder=6)
-        ax3.set_title("Path B: Deep Learning FiLM U-Net\n(Circles = 1,000 Unit Sentry True Sight)", fontsize=12, fontweight='bold')
+        ax3.set_title(f"Path B: Deep Learning FiLM U-Net\n(Style Profile: {enemy_arch})", fontsize=12, fontweight='bold')
         ax3.set_xticks([]); ax3.set_yticks([])
 
         # Ground truth enemy wards

@@ -215,3 +215,19 @@ def test_neural_game_state_encoder(tmp_path):
 
     sid2, _, _ = loaded_enc.encode(test_vec)
     assert sid2 == sid
+
+
+def test_team_style_profiler():
+    from team_profiler import TeamStyleProfiler
+
+    profiler = TeamStyleProfiler(n_archetypes=4)
+
+    # Test unseen team fallback
+    default_prof = profiler.get_team_profile("Unseen_Team_999")
+    assert default_prof.shape == (8,)
+    assert np.all(default_prof >= 0.0) and np.all(default_prof <= 1.0)
+
+    # Test archetype classification
+    arch_id, arch_label = profiler.get_team_archetype("Unseen_Team_999")
+    assert 0 <= arch_id < 4
+    assert isinstance(arch_label, str)
