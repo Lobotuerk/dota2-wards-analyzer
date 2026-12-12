@@ -193,9 +193,11 @@ class CandidateAnchorPredictor:
 
     def predict_top_anchors(self, match_data: Dict, all_wards: List[Dict],
                             time_seconds: int, allied_team: str,
-                            top_k: int = 5) -> List[Dict]:
+                            top_k: int = 5, diverse_nms: bool = True,
+                            tower_proximity_weight: float = 1.2) -> List[Dict]:
         """
         Predict top recommended anchor spots to place sentries at time_seconds.
+        Applies Front-Line Tower Proximity modulation and Diverse NMS.
         """
         if self.model is None or self.anchors is None:
             return []
@@ -222,22 +224,44 @@ class CandidateAnchorPredictor:
             for a in self.anchors
         ], dtype=np.float32)
 
+        # Compute distance to living towers (Front-Line proximity prior)
+        rad_b = self.territory_model.get_alive_towers(match_data, time_seconds, 'radiant')
+        dire_b = self.territory_model.get_alive_towers(match_data, time_seconds, 'dire')
+        living_towers = list(rad_b.values()) + list(dire_b.values())
+
+        tower_prox = np.ones(len(self.anchors), dtype=np.float32)
+        if living_towers:
+            for i, a in enumerate(self.anchors):
+                min_d = min(np.hypot(a[0] - c[0], a[1] - c[1]) for c in living_towers) * 128.0
+                tower_prox[i] = np.exp(-max(0.0, min_d - 2000.0)**2 / (2.0 * 2800.0**2))
+
         self.model.eval()
         with torch.no_grad():
             c_t = torch.tensor(ctx, dtype=torch.float32, device=self.device).unsqueeze(0)
             t_t = torch.tensor(cand_terr, dtype=torch.float32, device=self.device).unsqueeze(0)
-            scores = self.model(c_t, t_t).squeeze(0)
-            probs = F.softmax(scores, dim=-1).cpu().numpy()
+            scores = self.model(c_t, t_t).squeeze(0).cpu().numpy()
 
-        order = np.argsort(probs)[::-1][:top_k]
+        # Modulate scores with tower proximity
+        if tower_proximity_weight > 0.0:
+            scores = scores + tower_proximity_weight * np.log(np.clip(tower_prox, 1e-4, 1.0))
+
+        probs = np.exp(scores - np.max(scores))
+        probs /= np.sum(probs)
+
+        order = np.argsort(probs)[::-1]
         results = []
-        for rank, idx in enumerate(order, 1):
+        for idx in order:
+            cand_pos = self.anchors[idx]
+            if diverse_nms and any(np.hypot(cand_pos[0] - prev['cell_x'], cand_pos[1] - prev['cell_y']) <= SENTRY_RADIUS_CELLS * 1.8 for prev in results):
+                continue
             results.append({
-                'rank': rank,
-                'cell_x': float(self.anchors[idx, 0]),
-                'cell_y': float(self.anchors[idx, 1]),
+                'rank': len(results) + 1,
+                'cell_x': float(cand_pos[0]),
+                'cell_y': float(cand_pos[1]),
                 'confidence': float(probs[idx])
             })
+            if len(results) >= top_k:
+                break
         return results
 
     def evaluate_on_matches(self, test_matches: List[Dict],
