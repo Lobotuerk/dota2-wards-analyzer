@@ -111,7 +111,11 @@ class UnsupervisedObjectiveCatalog:
                     coords.append([float(w['x']), float(w['y'])])
 
         X = np.array(coords, dtype=np.float32)
-        self.centroids, _ = kmeans(X, self.k_clusters, iter=50, thresh=1e-5)
+        if len(X) == 0:
+            return
+
+        k = min(len(X), self.k_clusters)
+        self.centroids, _ = kmeans(X, k, iter=50, thresh=1e-5)
         labels, dists = vq(X, self.centroids)
 
         self.objectives = {}
